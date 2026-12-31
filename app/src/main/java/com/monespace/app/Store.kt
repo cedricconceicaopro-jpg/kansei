@@ -1,0 +1,122 @@
+package com.monespace.app
+
+import android.content.Context
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+/** Réglages enregistrés sur la tablette. */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("mon_espace", Context.MODE_PRIVATE)
+
+    var blocking: Boolean
+        get() = prefs.getBoolean("blocking", false)
+        set(value) = prefs.edit { putBoolean("blocking", value) }
+
+    var allowed: Set<String>
+        get() = prefs.getStringSet("allowed", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("allowed", value) }
+
+    var progress: Progress
+        get() {
+            val done = prefs.getStringSet("done", emptySet()).orEmpty().toSet()
+            val saved = prefs.getString("running", null) ?: return Progress(done, oldAttempt(done))
+            val json = JSONObject(saved)
+            val running = Program.exercises.filter { json.has(it.id) }.associate { exercise ->
+                val item = json.getJSONObject(exercise.id)
+                val steps = item.getJSONArray("steps")
+                exercise.id to Attempt(exercise, List(steps.length(), steps::getInt).toSet(), item.getLong("seconds"))
+            }
+            return Progress(done, running)
+        }
+        set(value) = prefs.edit {
+            putStringSet("done", value.done)
+            val running = value.running.mapValues { (_, attempt) ->
+                JSONObject().put("steps", JSONArray(attempt.checked)).put("seconds", attempt.seconds)
+            }
+            putString("running", JSONObject(running).toString())
+        }
+
+    /** Jusqu'à la version 0.8, un seul exercice était en cours, dans l'ordre [OLD_ORDER]. */
+    private fun oldAttempt(done: Set<String>): Map<String, Attempt> {
+        val id = OLD_ORDER.firstOrNull { it !in done }
+        val exercise = Program.exercises.firstOrNull { it.id == id } ?: return emptyMap()
+        val attempt = Attempt(exercise, steps("steps"), prefs.getLong("seconds", 0))
+        return if (attempt.started) mapOf(exercise.id to attempt) else emptyMap()
+    }
+
+    private fun steps(key: String): Set<Int> =
+        prefs.getStringSet(key, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+
+    var warmup: WarmupState
+        get() {
+            val day = prefs.getString("warmup_day", null)?.let(LocalDate::parse) ?: return WarmupState(LocalDate.now())
+            val attempt = Attempt(Warmup.of(day), steps("warmup_steps"), prefs.getLong("warmup_seconds", 0))
+            return WarmupState(day, attempt, prefs.getBoolean("warmup_done", false))
+        }
+        set(value) = prefs.edit {
+            putString("warmup_day", value.day.toString())
+            putStringSet("warmup_steps", value.attempt.checked.map { it.toString() }.toSet())
+            putLong("warmup_seconds", value.attempt.seconds)
+            putBoolean("warmup_done", value.done)
+        }
+
+    var library: Library
+        get() = prefs.getString("mangas", null)?.let(Library::fromJson) ?: Library()
+        set(value) = prefs.edit { putString("mangas", value.toJson()) }
+
+    /** Exercice refait en ce moment, à part : il ne touche jamais à [progress]. */
+    var redo: Attempt?
+        get() = Program.exercises.firstOrNull { it.id == prefs.getString("redo_id", null) }?.let {
+            Attempt(
+                it,
+                steps("redo_steps"),
+                prefs.getLong("redo_seconds", 0),
+            )
+        }
+        set(value) = prefs.edit {
+            putString("redo_id", value?.exercise?.id)
+            putStringSet("redo_steps", value?.checked.orEmpty().map { it.toString() }.toSet())
+            putLong("redo_seconds", value?.seconds ?: 0)
+        }
+
+    fun timesRedone(id: String): Int = prefs.getInt("redone_$id", 0)
+
+    fun countRedone(id: String) = prefs.edit { putInt("redone_$id", timesRedone(id) + 1) }
+
+    var journal: Journal
+        get() = prefs.getString("journal", null)?.let(Journal::fromJson) ?: Journal()
+        set(value) = prefs.edit { putString("journal", value.toJson()) }
+
+    var references: References
+        get() = prefs.getString("references", null)?.let(References::fromJson) ?: References()
+        set(value) = prefs.edit { putString("references", value.toJson()) }
+
+    /** Ce que l'on dessine en ce moment dans Clip Studio. */
+    var drawingFor: DrawingFor
+        get() = prefs.getString("drawing_for", null)?.let(DrawingFor::valueOf) ?: DrawingFor.SESSION
+        set(value) = prefs.edit { putString("drawing_for", value.name) }
+
+    /** Id de l'exercice dessiné, pour [DrawingFor.SESSION]. */
+    var drawingExercise: String?
+        get() = prefs.getString("drawing_exercise", null)
+        set(value) = prefs.edit { putString("drawing_exercise", value) }
+
+    /** Heure de départ vers Clip Studio, 0 si aucun dessin en cours. Survit à l'arrêt de l'appli. */
+    var drawingSince: Long
+        get() = prefs.getLong("drawing_since", 0)
+        set(value) = prefs.edit { putLong("drawing_since", value) }
+
+    private companion object {
+        val OLD_ORDER = listOf(
+            "lignes", "formes", "boites", "objet", "case1",
+            "tete_face", "emotions", "tete_34", "mosha1", "strip3",
+            "baton", "corps", "mains", "perso", "mosha2",
+            "decor", "yonkoma", "page_name", "page_crayonne", "page_finie",
+        )
+    }
+}
+
+/** FREE : Clip Studio ouvert depuis son icône. Les noms sont enregistrés. */
+enum class DrawingFor { SESSION, REDO, MANGA, WARMUP, FREE }

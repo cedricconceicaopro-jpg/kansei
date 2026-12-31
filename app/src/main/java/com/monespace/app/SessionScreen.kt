@@ -1,0 +1,250 @@
+package com.monespace.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/** Titre d'un écran et son bouton de retour. */
+@Composable
+fun Heading(title: String, backLabel: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title, Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        TextButton(onClick = onBack) { Text(backLabel) }
+    }
+}
+
+/** Carte de l'accueil : une rubrique et ses boutons. */
+@Composable
+fun HomeCard(
+    label: String,
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    colors: CardColors = CardDefaults.cardColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    buttons: @Composable RowScope.() -> Unit,
+) {
+    Card(modifier, colors = colors) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.align(Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                content = buttons,
+            )
+        }
+    }
+}
+
+/** Première carte de l'accueil, mise en avant par sa couleur. */
+@Composable
+fun WarmupCard(warmup: WarmupState, onOpen: () -> Unit, onAgain: () -> Unit, modifier: Modifier = Modifier) {
+    HomeCard(
+        "Échauffement",
+        "Traits, ovales et cubes",
+        if (warmup.done) "C'est fait pour aujourd'hui" else "Environ ${warmup.attempt.exercise.minutes} min, pour commencer",
+        modifier,
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        if (warmup.done) {
+            TextButton(onClick = onAgain) { Text("Refaire") }
+        } else {
+            Button(onClick = onOpen) { Text(if (warmup.attempt.started) "Continuer" else "Commencer") }
+        }
+    }
+}
+
+@Composable
+fun PartCard(
+    part: Part,
+    progress: Progress,
+    onOpen: () -> Unit,
+    onImages: () -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val attempt = progress.attempt(part)
+    HomeCard(
+        part.label,
+        attempt?.exercise?.title ?: "Parcours terminé",
+        "Étape ${minOf(progress.countDone(part) + 1, part.exercises.size)} sur ${part.exercises.size}",
+        modifier,
+    ) {
+        TextButton(onClick = onImages) { Text("Mes images") }
+        if (attempt != null) {
+            FilledTonalButton(onClick = onOpen) { Text("Dessiner") }
+        } else {
+            FilledTonalButton(onClick = onFinished) { Text("Déjà faits") }
+        }
+    }
+}
+
+@Composable
+fun MangaCard(library: Library, onOpen: () -> Unit, onTrain: () -> Unit, modifier: Modifier = Modifier) {
+    val current = library.current
+    val next = current?.nextPage
+    HomeCard(
+        "Mes mangas",
+        current?.title ?: "Aucun manga en cours",
+        when {
+            current == null -> "Idées en attente : ${library.ideas.size}"
+            next == null -> "Toutes les pages sont finies"
+            else -> "À faire : ${pageSteps[current.pages[next]]} de la page ${next + 1}"
+        },
+        modifier,
+    ) {
+        TextButton(onClick = onTrain) { Text("Exercices") }
+        FilledTonalButton(onClick = onOpen) { Text("Ouvrir") }
+    }
+}
+
+@Composable
+fun SessionScreen(
+    attempt: Attempt,
+    heading: String,
+    backLabel: String,
+    clipStudio: ClipStudio,
+    onToggle: (Int) -> Unit,
+    onDraw: () -> Unit,
+    onFinish: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFinished: (() -> Unit)? = null,
+    onVideo: (() -> Unit)? = null,
+    side: (@Composable (Modifier) -> Unit)? = null,
+) {
+    val exercise = attempt.exercise
+    val wide = LocalConfiguration.current.screenWidthDp >= 840
+    val steps = @Composable { m: Modifier ->
+        Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "$heading, environ ${exercise.minutes} min",
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(exercise.title, style = MaterialTheme.typography.headlineMedium)
+            Text(exercise.why, style = MaterialTheme.typography.bodyLarge)
+            if (onVideo != null) OutlinedButton(onClick = onVideo) { Text("Voir la leçon en vidéo") }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                exercise.steps.forEachIndexed { i, step ->
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(
+                            value = i in attempt.checked,
+                            role = Role.Checkbox,
+                            onValueChange = { onToggle(i) },
+                        ).panel(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Checkbox(i in attempt.checked, onCheckedChange = null)
+                        Text(step, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+            Text("C'est fini quand : ${exercise.doneWhen}", style = MaterialTheme.typography.titleMedium)
+            if (attempt.seconds > 0) Text("Temps passé à dessiner : ${duration(attempt.seconds)}")
+            when (clipStudio) {
+                ClipStudio.MISSING -> Text("Clip Studio Paint n'est pas installé sur la tablette.")
+                ClipStudio.NOT_ALLOWED ->
+                    Text("Coche Clip Studio Paint dans « Choisir les applis » pour l'ouvrir d'ici.")
+                ClipStudio.READY -> Unit
+            }
+            if (side != null && !wide) side(Modifier.fillMaxWidth().height(360.dp))
+        }
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (side != null && wide) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                steps(Modifier.weight(1.3f).fillMaxHeight())
+                side(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            steps(Modifier.weight(1f).fillMaxWidth())
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        ) {
+            if (onFinished != null) TextButton(onClick = onFinished) { Text("Déjà faits") }
+            TextButton(onClick = onBack) { Text(backLabel) }
+            OutlinedButton(onClick = onFinish, enabled = attempt.canFinish) { Text("J'ai fini") }
+            Button(onClick = onDraw, enabled = clipStudio == ClipStudio.READY) { Text("Dessiner") }
+        }
+    }
+}
+
+/** Exercices déjà finis. Un seul peut être refait à la fois, pour rester sur « finir ». */
+@Composable
+fun FinishedScreen(
+    finished: List<Exercise>,
+    redo: Attempt?,
+    timesRedone: (String) -> Int,
+    onRedo: (Exercise) -> Unit,
+    onStop: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Heading("Exercices finis", "Accueil", onBack)
+        Text("Refaire un exercice ne change pas ta progression.")
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(finished, key = { it.id }) { exercise ->
+                val current = redo?.exercise?.id == exercise.id
+                Row(
+                    Modifier.fillMaxWidth().panel(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(exercise.title, style = MaterialTheme.typography.titleMedium)
+                        val times = timesRedone(exercise.id)
+                        Text(
+                            "Environ ${exercise.minutes} min" + if (times > 0) ", refait $times fois" else "",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (current) TextButton(onClick = onStop) { Text("Arrêter") }
+                    FilledTonalButton(
+                        onClick = { onRedo(exercise) },
+                        enabled = redo == null || current,
+                    ) { Text(if (current) "Continuer" else "Refaire") }
+                }
+            }
+        }
+    }
+}
+
+enum class ClipStudio { MISSING, NOT_ALLOWED, READY }
+
+fun duration(seconds: Long): String {
+    val minutes = seconds / 60
+    return when {
+        minutes < 1 -> "moins d'une minute"
+        minutes < 60 -> "$minutes min"
+        else -> "${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')}"
+    }
+}

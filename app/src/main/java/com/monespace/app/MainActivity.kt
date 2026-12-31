@@ -1,0 +1,520 @@
+package com.monespace.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        setContent {
+            SpaceTheme { Space() }
+        }
+    }
+}
+
+private enum class Screen { HOME, APPS, WARMUP, SESSION, FINISHED, REDO, MANGA, PROGRESS, IMAGES }
+
+@Composable
+private fun Space() {
+    val context = LocalContext.current
+    val store = remember { Store(context) }
+    var blocking by remember { mutableStateOf(store.blocking) }
+    var allowed by remember { mutableStateOf(store.allowed) }
+    var isHome by remember { mutableStateOf(Apps.isDefaultHome(context)) }
+    var serviceOn by remember { mutableStateOf(Apps.isServiceEnabled(context)) }
+    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    var part by rememberSaveable { mutableStateOf(Part.CONSTRUCTION) }
+    var warmup by remember { mutableStateOf(store.warmup.on(LocalDate.now())) }
+    var redo by remember { mutableStateOf(store.redo) }
+    var progress by remember { mutableStateOf(store.progress) }
+    var library by remember { mutableStateOf(store.library) }
+    var journal by remember { mutableStateOf(store.journal) }
+    var references by remember { mutableStateOf(store.references) }
+    var refKind by rememberSaveable { mutableStateOf(RefKind.OBJET) }
+    var refId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Où revenir après la bibliothèque d'images.
+    var imagesFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // Dessin à lancer dès que l'image de référence est réduite dans sa fenêtre.
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+
+    // Au retour des réglages Android, l'état des autorisations a pu changer.
+    LifecycleResumeEffect(Unit) {
+        if (store.drawingSince > 0) {
+            val now = System.currentTimeMillis()
+            when (store.drawingFor) {
+                DrawingFor.REDO -> {
+                    redo = redo?.addDrawing(store.drawingSince, now)
+                    store.redo = redo
+                }
+                DrawingFor.SESSION -> {
+                    Part.entries.mapNotNull(progress::attempt)
+                        .firstOrNull { it.exercise.id == store.drawingExercise }
+                        ?.let { progress = progress.update(it.addDrawing(store.drawingSince, now)) }
+                    store.progress = progress
+                }
+                DrawingFor.WARMUP -> {
+                    warmup = warmup.copy(attempt = warmup.attempt.addDrawing(store.drawingSince, now))
+                    store.warmup = warmup
+                }
+                DrawingFor.MANGA, DrawingFor.FREE -> Unit
+            }
+            // Fuseau horaire de la tablette. Une séance compte pour le jour où elle a commencé.
+            val day = Instant.ofEpochMilli(store.drawingSince).atZone(ZoneId.systemDefault()).toLocalDate()
+            journal = journal.addTime(day, Attempt.runSeconds(store.drawingSince, now))
+            store.journal = journal
+            store.drawingSince = 0
+            FloatingReferenceActivity.close()
+        }
+        pending?.let {
+            pending = null
+            it()
+        }
+        warmup = warmup.on(LocalDate.now())
+        isHome = Apps.isDefaultHome(context)
+        serviceOn = Apps.isServiceEnabled(context)
+        refresh++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(refresh) {
+        apps = withContext(Dispatchers.IO) { Apps.selectable(context) }
+    }
+    // Un écran d'accueil ne se ferme pas avec le bouton Retour.
+    BackHandler {
+        screen = when (screen) {
+            Screen.REDO -> Screen.FINISHED
+            else -> Screen.HOME
+        }
+    }
+
+    fun save(value: Progress) {
+        progress = value
+        store.progress = value
+    }
+
+    fun saveRedo(value: Attempt?) {
+        redo = value
+        store.redo = value
+    }
+
+    fun saveWarmup(value: WarmupState) {
+        warmup = value
+        store.warmup = value
+    }
+
+    val clip = apps.firstOrNull { "clipstudiopaint" in it.pkg }
+    val clipState = when {
+        clip == null -> ClipStudio.MISSING
+        clip.pkg !in allowed -> ClipStudio.NOT_ALLOWED
+        else -> ClipStudio.READY
+    }
+
+    fun draw(target: DrawingFor, exercise: String? = null) {
+        clip?.let {
+            store.drawingFor = target
+            store.drawingExercise = exercise
+            store.drawingSince = System.currentTimeMillis()
+            Apps.launch(context, it.pkg)
+        }
+    }
+
+    /** Dessine avec l'image de référence à côté, si la tablette le permet. */
+    fun drawWith(reference: Reference?, target: DrawingFor, exercise: String? = null) {
+        if (reference != null && FloatingReferenceActivity.supported(context)) {
+            pending = { draw(target, exercise) }
+            FloatingReferenceActivity.open(context, reference)
+        } else {
+            draw(target, exercise)
+        }
+    }
+
+    fun openImages(kind: RefKind) {
+        refKind = kind
+        imagesFrom = screen
+        screen = Screen.IMAGES
+    }
+
+    fun setBlocking(value: Boolean) {
+        store.blocking = value
+        blocking = value
+    }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp).appear(screen),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        if (screen == Screen.APPS) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Applis de productivité",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Button(onClick = { screen = Screen.HOME }) { Text("Terminé") }
+            }
+            AppGrid(apps, Modifier.weight(1f), checked = allowed) { app ->
+                allowed = if (app.pkg in allowed) allowed - app.pkg else allowed + app.pkg
+                store.allowed = allowed
+            }
+            return@Column
+        }
+        if (screen == Screen.WARMUP) {
+            SessionScreen(
+                warmup.attempt,
+                heading = "Échauffement",
+                backLabel = "Accueil",
+                clipStudio = clipState,
+                onToggle = { saveWarmup(warmup.copy(attempt = warmup.attempt.toggle(it))) },
+                onDraw = { draw(DrawingFor.WARMUP) },
+                onFinish = {
+                    saveWarmup(warmup.copy(done = true))
+                    screen = Screen.HOME
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+        if (screen == Screen.IMAGES) {
+            ReferenceSection(
+                references,
+                onChange = {
+                    references = it
+                    store.references = it
+                },
+                start = refKind,
+                backLabel = if (imagesFrom == Screen.HOME) "Accueil" else "Exercice",
+                onBack = { screen = imagesFrom },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+        val exercise = if (screen == Screen.REDO) redo?.exercise else progress.attempt(part)?.exercise
+        val guide = exercise?.let { Guides[it] }
+        val images = guide?.let { references.of(it.kind) }.orEmpty()
+        val reference = images.firstOrNull { it.id == refId } ?: images.firstOrNull()
+        val video: (() -> Unit)? = guide?.video?.let { { context.startActivity(VideoActivity.intent(context, it)) } }
+        val side: (@Composable (Modifier) -> Unit)? = guide?.let {
+            { m ->
+                ReferencePanel(
+                    it.kind, reference, several = images.size > 1,
+                    onOther = { refId = references.pick(it.kind, reference?.id)?.id },
+                    onLibrary = { openImages(it.kind) },
+                    modifier = m,
+                )
+            }
+        }
+        val attempt = progress.attempt(part)
+        if (screen == Screen.SESSION && attempt != null) {
+            SessionScreen(
+                attempt,
+                heading = "${part.label}, étape ${progress.countDone(part) + 1} sur ${part.exercises.size}",
+                backLabel = "Accueil",
+                clipStudio = clipState,
+                onToggle = { save(progress.update(attempt.toggle(it))) },
+                onDraw = { drawWith(reference, DrawingFor.SESSION, attempt.exercise.id) },
+                onFinish = {
+                    save(progress.finish(part))
+                    // Retour à l'accueil : finir est une vraie étape, pas un enchaînement.
+                    screen = Screen.HOME
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+                onFinished = if (progress.finished.isEmpty()) null else ({ screen = Screen.FINISHED }),
+                onVideo = video,
+                side = side,
+            )
+            return@Column
+        }
+        val again = redo
+        if (screen == Screen.REDO && again != null) {
+            SessionScreen(
+                again,
+                heading = "Exercice à refaire",
+                backLabel = "Exercices finis",
+                clipStudio = clipState,
+                onToggle = { saveRedo(again.toggle(it)) },
+                onDraw = { drawWith(reference, DrawingFor.REDO) },
+                onFinish = {
+                    store.countRedone(again.exercise.id)
+                    saveRedo(null)
+                    screen = Screen.FINISHED
+                },
+                onBack = { screen = Screen.FINISHED },
+                modifier = Modifier.weight(1f),
+                onVideo = video,
+                side = side,
+            )
+            return@Column
+        }
+        if (screen == Screen.FINISHED || screen == Screen.REDO) {
+            FinishedScreen(
+                progress.finished,
+                redo,
+                timesRedone = store::timesRedone,
+                onRedo = {
+                    if (redo == null) saveRedo(Attempt(it))
+                    screen = Screen.REDO
+                },
+                onStop = { saveRedo(null) },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+
+        if (screen == Screen.MANGA) {
+            MangaSection(
+                library,
+                onChange = {
+                    library = it
+                    store.library = it
+                },
+                canDraw = clipState == ClipStudio.READY,
+                onDraw = { draw(DrawingFor.MANGA) },
+                onAssistant = { manga, draft ->
+                    context.startActivity(AssistantActivity.intent(context, manga, draft))
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+
+        if (screen == Screen.PROGRESS) {
+            ProgressSection(
+                journal,
+                onChange = {
+                    journal = it
+                    store.journal = it
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Clock()
+            Spacer(Modifier.weight(1f))
+            val today = LocalDate.now()
+            Row(
+                Modifier.clip(MaterialTheme.shapes.medium).clickable { screen = Screen.PROGRESS }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Mes progrès", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(dayStatus(journal, today))
+                }
+                DayCircle(journal.seconds(today), today in journal.complete, Modifier.size(80.dp))
+            }
+        }
+        if (!isHome || !serviceOn) {
+            Setup(
+                isHome, serviceOn,
+                onHome = { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) },
+                onService = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                // Sans cela, le blocage empêcherait d'ouvrir les Réglages.
+                enabled = !blocking,
+            )
+        } else {
+            val warmupCard = @Composable { m: Modifier ->
+                WarmupCard(
+                    warmup,
+                    onOpen = { screen = Screen.WARMUP },
+                    onAgain = {
+                        saveWarmup(WarmupState(warmup.day))
+                        screen = Screen.WARMUP
+                    },
+                    modifier = m,
+                )
+            }
+            val construction = @Composable { m: Modifier ->
+                PartCard(
+                    Part.CONSTRUCTION, progress,
+                    onOpen = {
+                        part = Part.CONSTRUCTION
+                        screen = Screen.SESSION
+                    },
+                    onImages = { openImages(RefKind.OBJET) },
+                    onFinished = { screen = Screen.FINISHED },
+                    modifier = m,
+                )
+            }
+            val mangas = @Composable { m: Modifier ->
+                MangaCard(
+                    library,
+                    onOpen = { screen = Screen.MANGA },
+                    onTrain = {
+                        part = Part.MANGA
+                        // Tout est fini : il ne reste qu'à refaire.
+                        screen = if (progress.attempt(Part.MANGA) == null) Screen.FINISHED else Screen.SESSION
+                    },
+                    modifier = m,
+                )
+            }
+            // Côte à côte en paysage, pour laisser de la place aux applis.
+            if (LocalConfiguration.current.screenWidthDp >= 840) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    warmupCard(Modifier.weight(1.1f))
+                    construction(Modifier.weight(1f))
+                    mangas(Modifier.weight(1f))
+                }
+            } else {
+                warmupCard(Modifier.fillMaxWidth())
+                construction(Modifier.fillMaxWidth())
+                mangas(Modifier.fillMaxWidth())
+            }
+        }
+
+        val visible = apps.filter { it.pkg in allowed }
+        if (visible.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Aucune appli autorisée pour l'instant.")
+            }
+        } else {
+            AppGrid(visible, Modifier.weight(1f)) {
+                if (it.pkg == clip?.pkg) draw(DrawingFor.FREE) else Apps.launch(context, it.pkg)
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        ) {
+            if (blocking) {
+                // TEST : bouton à retirer dans la version finale.
+                OutlinedButton(onClick = { setBlocking(false) }) {
+                    Text("Désactiver le blocage (test)")
+                }
+            } else {
+                TextButton(onClick = { Apps.openMainSpace(context) }) { Text("Espace principal") }
+                OutlinedButton(onClick = { screen = Screen.APPS }) { Text("Choisir les applis") }
+                Button(onClick = { setBlocking(true) }, enabled = isHome && serviceOn) {
+                    Text("Activer le blocage")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Clock() {
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(1_000)
+        }
+    }
+    Column {
+        Text(
+            now.format(DateTimeFormatter.ofPattern("HH:mm")),
+            style = MaterialTheme.typography.displayLarge,
+        )
+        Text(
+            now.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun Setup(
+    isHome: Boolean,
+    serviceOn: Boolean,
+    onHome: () -> Unit,
+    onService: () -> Unit,
+    enabled: Boolean,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("À faire une seule fois", style = MaterialTheme.typography.titleMedium)
+            Step("1. Choisir Kansei comme écran d'accueil", isHome, enabled, onHome)
+            Step("2. Activer « Kansei – Blocage » dans Accessibilité", serviceOn, enabled, onService)
+        }
+    }
+}
+
+@Composable
+private fun Step(text: String, done: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f))
+        if (done) {
+            Text("Fait", color = MaterialTheme.colorScheme.primary)
+        } else {
+            FilledTonalButton(onClick, enabled = enabled) { Text("Ouvrir") }
+        }
+    }
+}
+
+@Composable
+private fun AppGrid(
+    apps: List<AppInfo>,
+    modifier: Modifier,
+    checked: Set<String>? = null,
+    onClick: (AppInfo) -> Unit,
+) {
+    LazyVerticalGrid(
+        GridCells.Adaptive(120.dp),
+        modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        items(apps, key = { it.pkg }) { app ->
+            Column(
+                Modifier.clip(MaterialTheme.shapes.medium).clickable { onClick(app) }.padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(app.icon, contentDescription = null, Modifier.size(64.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    app.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                if (checked != null) {
+                    Checkbox(app.pkg in checked, onCheckedChange = { onClick(app) })
+                }
+            }
+        }
+    }
+}

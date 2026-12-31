@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Kansei</string>
+    <string name="service_name">Kansei – Blocage</string>
+    <string name="service_description">Détecte quelle application passe au premier plan et ramène à Kansei si elle n\'est pas autorisée. Le contenu de l\'écran n\'est pas lu.</string>
+</resources>
