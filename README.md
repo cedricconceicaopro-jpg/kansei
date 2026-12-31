@@ -16,11 +16,16 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 
 ## Ce que fait l'appli
 
-- **Blocage des distractions.** Kansei remplace l'écran d'accueil et te ramène à ton travail si tu ouvres une appli non autorisée. Seules les applis de création, d'apprentissage et de productivité peuvent être autorisées.
+- **Blocage programmé.** Choisis les jours et les heures : la tablette se bloque et se débloque toute seule. Sans séance programmée, rien n'est bloqué. Hors séance, le bouton Accueil ouvre ton accueil habituel, et Kansei s'ouvre avec son icône. Pendant une séance, il remplace l'écran d'accueil et te ramène à ton travail si tu ouvres une appli non autorisée. Seules les applis de création, d'apprentissage et de productivité peuvent être autorisées.
 - **Échauffement.** Environ 8 minutes de traits, d'ovales et de cubes, différents chaque jour.
+- **Poses rapides.** Des séries de 30 secondes à 5 minutes pour le dessin de gestes, avec un mannequin en volumes ou tes propres images, sur papier ou dans une petite fenêtre au-dessus de Clip Studio.
 - **Observation et construction.** 10 étapes pour simplifier un objet ou un corps en volumes, avec tes images de référence et des leçons YouTube en anglais.
+- **Mes cours.** Colle un passage de leçon ou tes notes : l'IA en fait, au choix, un résumé en français, un quiz ou un exercice pratique. Le site d'Udemy s'ouvre en version ordinateur, dans une fenêtre qui refuse tout autre site.
+- **Mémoire.** Pose une question en français sur l'ensemble de tes fiches : la réponse indique la leçon utilisée. Tu peux aussi décrire ton niveau, ton objectif et la façon dont l'IA doit te répondre.
+- **Sauvegarde.** Dans les réglages, enregistre toutes tes données dans un fichier .zip (sauf l'IA), puis restaure-les après une réinstallation ou sur une autre tablette. Le fichier n'est pas chiffré.
 - **Mes mangas.** 9 questions pour construire ton histoire, puis le suivi de chaque page. Un seul manga en cours à la fois.
 - **Assistant.** Une IA (Gemma 4 E4B) pose des questions, critique, travaille les dialogues et corrige les textes, directement sur la tablette.
+- **Claude ou ChatGPT, en option.** Dans les réglages, chacun peut remplacer l'IA locale par un service en ligne, avec sa propre clé API. L'utilisation est facturée par le service choisi, et ses conditions s'appliquent : lis-les avant. Les clés sont chiffrées sur la tablette et ne sont pas dans les sauvegardes.
 - **Mes progrès.** Un calendrier, un journal de dessins et une comparaison avant / après. Un jour passe au vert avec 15 minutes dans Clip Studio Paint et une photo de ton dessin.
 
 ## Ce qu'il te faut
@@ -40,31 +45,33 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
    - choisir Kansei comme **écran d'accueil** ;
    - activer **Kansei – Blocage** dans les réglages d'**accessibilité**.
 4. Touche **Choisir les applis** et coche Clip Studio Paint et tes autres outils.
-5. Touche **Activer le blocage**.
+5. Touche **Programmer le blocage**, puis **Ajouter une séance**.
 
 **Android refuse l'accessibilité ?** Va dans Paramètres > Applications > Kansei > ⋮ > *Autoriser les paramètres restreints*, puis recommence. Le chemin varie selon la marque.
 
-**Mise à jour :** désactive le blocage, puis installe la nouvelle version par-dessus l'ancienne.
+**Mise à jour :** hors d'une séance de blocage, installe la nouvelle version par-dessus l'ancienne.
 
 ## À savoir avant d'installer
 
-- **Kansei bloque vraiment tes autres applis.** Pour en sortir, touche **Désactiver le blocage (test)** en bas de l'accueil, puis **Espace principal**.
-- **Ne désinstalle pas l'appli sans réfléchir.** Tes dessins, tes histoires et ta progression sont seulement sur l'appareil, sans sauvegarde. La désinstallation les efface.
+- **Kansei bloque vraiment tes autres applis, jusqu'à l'heure de fin.** Pendant une séance, le programme ne peut pas être modifié. Aucun bouton n'arrête la séance : commence par un essai de 10 minutes. En cas de bug, redémarre l'appareil en mode sans échec : les applis installées, dont Kansei, y sont coupées.
+- **Ne désinstalle pas l'appli sans réfléchir.** Tes dessins, tes histoires et ta progression sont seulement sur l'appareil, et la désinstallation les efface. Fais d'abord une sauvegarde dans les réglages de Kansei et garde le fichier ailleurs.
 - **Ouvre Clip Studio depuis Kansei**, sinon le temps de dessin n'est pas compté.
+- **Respecte les droits des cours.** Garde pour toi les textes copiés et vérifie les conditions du site.
 - **L'IA peut se tromper.** Relis ses corrections et ses conseils.
 
 ### Désinstaller
 
-1. Désactive le blocage.
+1. Attends la fin de la séance de blocage, s'il y en a une.
 2. Remets ton ancien écran d'accueil dans les réglages Android.
 3. Désactive Kansei – Blocage dans l'accessibilité, puis désinstalle l'appli.
 
 ## Vie privée
 
 - Pas de compte, pas de publicité, pas de statistiques.
-- Tes histoires et tes dessins restent sur l'appareil. L'assistant fonctionne sans Internet une fois téléchargé.
+- Tes histoires, tes fiches de cours et tes dessins restent sur l'appareil. L'IA locale fonctionne sans Internet une fois téléchargée.
+- **IA en ligne (facultatif) :** si tu en actives une, tes questions, tes leçons, la fiche de ton manga et ta mémoire sont envoyées à l'entreprise choisie (Anthropic ou OpenAI) quand l'IA doit les lire. Tes dessins ne sont pas envoyés.
 - **Accessibilité :** ce service sert uniquement à savoir quelle appli passe au premier plan. Le contenu de l'écran n'est pas lu.
-- **Internet :** il sert à télécharger le modèle de l'IA depuis Hugging Face et à lire les leçons. Les règles de YouTube s'appliquent quand tu regardes une vidéo.
+- **Internet :** il sert à télécharger le modèle de l'IA depuis Hugging Face, à lire les leçons, à afficher Udemy et, si tu l'actives, à joindre l'IA en ligne. Les règles de YouTube s'appliquent quand tu regardes une vidéo.
 
 ## Compiler l'appli
 
@@ -92,7 +99,7 @@ La police et l'IA gardent leurs propres licences.
 ## Crédits
 
 - Police [Zen Maru Gothic](https://fonts.google.com/specimen/Zen+Maru+Gothic), sous licence SIL Open Font License ([texte](app/src/main/assets/police-OFL.txt)).
-- IA : [Gemma](https://ai.google.dev/gemma) avec [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM), de Google.
+- IA : [Gemma](https://ai.google.dev/gemma) avec [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM), de Google. En option : Claude (avec le [SDK Java d'Anthropic](https://github.com/anthropics/anthropic-sdk-java) (licence Apache 2.0)) et ChatGPT.
 - Les leçons vidéo appartiennent à leurs auteurs et sont lues sur YouTube.
 
-Kansei n'est lié ni à Celsys (Clip Studio Paint), ni à Google, ni à YouTube.
+Kansei n'est lié ni à Celsys (Clip Studio Paint), ni à Google, ni à YouTube, ni à Udemy, ni à Pinterest, ni à Anthropic, ni à OpenAI.

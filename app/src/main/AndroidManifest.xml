@@ -59,6 +59,26 @@
             android:exported="false"
             android:process=":video" />
 
+        <!-- Fiches de leçons, avec l'IA. Tâche à part : la fiche reste ouverte pendant un tour dans Udemy. -->
+        <activity
+            android:name=".CoursesActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="Mes cours"
+            android:launchMode="singleTask"
+            android:process=":ia"
+            android:taskAffinity="com.monespace.app.cours" />
+
+        <!-- Site d'Udemy en version ordinateur, sans accès au reste du web. -->
+        <activity
+            android:name=".UdemyActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="Udemy"
+            android:launchMode="singleTask"
+            android:process=":udemy"
+            android:taskAffinity="com.monespace.app.udemy" />
+
         <!-- Image de référence dans une petite fenêtre, au-dessus de Clip Studio. -->
         <activity
             android:name=".FloatingReferenceActivity"
@@ -68,6 +88,16 @@
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
             android:taskAffinity="com.monespace.app.reference" />
+
+        <!-- Série de poses, en grand ou au-dessus de Clip Studio. -->
+        <activity
+            android:name=".GestureActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="com.monespace.app.poses" />
 
         <!-- Accès à la puce graphique pour l'IA. -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />

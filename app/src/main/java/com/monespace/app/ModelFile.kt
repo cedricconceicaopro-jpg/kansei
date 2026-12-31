@@ -22,8 +22,9 @@ class ModelFile(private val context: Context) {
     private val partial get() = File(folder, "$NAME.part")
     val file get() = File(folder, NAME)
 
+    /** Prêt aussi quand une IA en ligne est choisie : il n'y a alors rien à télécharger. */
     fun state(): ModelState {
-        if (file.exists()) return ModelState.Ready
+        if (file.exists() || AiSettings(context).load().provider != null) return ModelState.Ready
         val id = prefs.getLong("download", -1)
         if (id < 0) return ModelState.Absent
         manager.query(DownloadManager.Query().setFilterById(id)).use { c ->

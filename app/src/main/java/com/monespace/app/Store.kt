@@ -5,14 +5,22 @@ import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** Réglages enregistrés sur la tablette. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("mon_espace", Context.MODE_PRIVATE)
 
-    var blocking: Boolean
-        get() = prefs.getBoolean("blocking", false)
-        set(value) = prefs.edit { putBoolean("blocking", value) }
+    var lastBackup: LocalDate?
+        get() = prefs.getString("last_backup", null)?.let(LocalDate::parse)
+        set(value) = prefs.edit { putString("last_backup", value?.toString()) }
+
+    var schedule: Schedule
+        get() = prefs.getString("schedule", null)?.let(Schedule::fromJson) ?: Schedule()
+        set(value) = prefs.edit { putString("schedule", value.toJson()) }
+
+    /** Séance de blocage en cours. Rien ne l'arrête avant l'heure de fin. */
+    fun session(now: LocalDateTime): Session? = schedule.active(now)
 
     var allowed: Set<String>
         get() = prefs.getStringSet("allowed", emptySet()).orEmpty().toSet()
@@ -106,7 +114,18 @@ class Store(context: Context) {
     /** Heure de départ vers Clip Studio, 0 si aucun dessin en cours. Survit à l'arrêt de l'appli. */
     var drawingSince: Long
         get() = prefs.getLong("drawing_since", 0)
-        set(value) = prefs.edit { putLong("drawing_since", value) }
+        set(value) = prefs.edit {
+            putLong("drawing_since", value)
+            remove("drawing_until")
+        }
+
+    /** Le dessin s'arrête sans repasser par Kansei : le temps passé ailleurs ensuite ne compte pas. */
+    fun pauseDrawing(now: Long) {
+        if (drawingSince > 0 && !prefs.contains("drawing_until")) prefs.edit { putLong("drawing_until", now) }
+    }
+
+    /** Fin du dessin en cours : l'heure d'arrêt si elle est connue, sinon [now]. */
+    fun drawingEnd(now: Long): Long = prefs.getLong("drawing_until", now)
 
     private companion object {
         val OLD_ORDER = listOf(
@@ -119,4 +138,4 @@ class Store(context: Context) {
 }
 
 /** FREE : Clip Studio ouvert depuis son icône. Les noms sont enregistrés. */
-enum class DrawingFor { SESSION, REDO, MANGA, WARMUP, FREE }
+enum class DrawingFor { SESSION, REDO, MANGA, WARMUP, GESTURE, FREE }

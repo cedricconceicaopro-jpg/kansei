@@ -55,6 +55,8 @@ object ProductivityFilter {
         "com.duolingo",
         "com.quizlet.quizletandroid",
         "org.khanacademy.android",
+        // Images de référence pour dessiner, demandé malgré son côté réseau social
+        "com.pinterest",
         // Assistants
         "com.anthropic.claude",
         "com.openai.chatgpt",

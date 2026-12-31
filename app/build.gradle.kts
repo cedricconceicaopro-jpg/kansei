@@ -11,8 +11,8 @@ android {
         applicationId = "com.monespace.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0"
+        versionCode = 19
+        versionName = "1.8"
         // Seul type de puce utile ici : évite de doubler la taille de l'appli.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -56,6 +56,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    implementation("com.anthropic:anthropic-java:3.27.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.robolectric:robolectric:4.14.1")

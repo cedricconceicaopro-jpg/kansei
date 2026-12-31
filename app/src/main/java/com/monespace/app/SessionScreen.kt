@@ -38,7 +38,7 @@ fun HomeCard(
     buttons: @Composable RowScope.() -> Unit,
 ) {
     Card(modifier, colors = colors) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
@@ -66,8 +66,8 @@ fun HomeCard(
 fun WarmupCard(warmup: WarmupState, onOpen: () -> Unit, onAgain: () -> Unit, modifier: Modifier = Modifier) {
     HomeCard(
         "Échauffement",
-        "Traits, ovales et cubes",
-        if (warmup.done) "C'est fait pour aujourd'hui" else "Environ ${warmup.attempt.exercise.minutes} min, pour commencer",
+        "Traits et volumes",
+        if (warmup.done) "C'est fait pour aujourd'hui" else "Environ ${warmup.attempt.exercise.minutes} min",
         modifier,
         CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
@@ -84,7 +84,6 @@ fun PartCard(
     part: Part,
     progress: Progress,
     onOpen: () -> Unit,
-    onImages: () -> Unit,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -95,7 +94,6 @@ fun PartCard(
         "Étape ${minOf(progress.countDone(part) + 1, part.exercises.size)} sur ${part.exercises.size}",
         modifier,
     ) {
-        TextButton(onClick = onImages) { Text("Mes images") }
         if (attempt != null) {
             FilledTonalButton(onClick = onOpen) { Text("Dessiner") }
         } else {

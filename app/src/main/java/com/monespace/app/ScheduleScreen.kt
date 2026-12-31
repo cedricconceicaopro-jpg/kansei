@@ -1,0 +1,210 @@
+package com.monespace.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import java.util.UUID
+
+private val hour = DateTimeFormatter.ofPattern("HH:mm")
+private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
+
+private fun DayOfWeek.short() = getDisplayName(TextStyle.SHORT, Locale.FRENCH).trimEnd('.').replaceFirstChar(Char::uppercase)
+
+/** « aujourd'hui », « demain », « lundi »... */
+private fun dayName(day: LocalDate, today: LocalDate) = when (ChronoUnit.DAYS.between(today, day)) {
+    0L -> "aujourd'hui"
+    1L -> "demain"
+    in 2L..6L -> day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.FRENCH)
+    else -> day.format(longDay)
+}
+
+/** État du blocage en une phrase, pour l'accueil. */
+fun blockStatus(active: Session?, next: Session?, now: LocalDateTime): String = when {
+    active != null -> {
+        val day = if (active.end.toLocalDate() == now.toLocalDate()) "" else dayName(active.end.toLocalDate(), now.toLocalDate()) + " à "
+        "Blocage en cours jusqu'à " + day.replace("demain à ", "demain ") + active.end.format(hour)
+    }
+    next != null -> "Prochain blocage : ${dayName(next.start.toLocalDate(), now.toLocalDate())} à ${next.start.format(hour)}"
+    else -> "Aucun blocage programmé"
+}
+
+private fun Slot.whenText(today: LocalDate) = when {
+    date != null -> "Une seule fois, ${dayName(date, today)}"
+    days.size == 7 -> "Tous les jours"
+    else -> days.sorted().joinToString { it.short() }
+}
+
+/** Séances de blocage. Tout est verrouillé pendant une séance : on ne peut pas la raccourcir. */
+@Composable
+fun ScheduleSection(
+    schedule: Schedule,
+    active: Session?,
+    onChange: (Schedule) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var editing by remember { mutableStateOf<Slot?>(null) }
+    val locked = active != null
+    LaunchedEffect(locked) { if (locked) editing = null }
+    BackHandler { if (editing != null) editing = null else onBack() }
+
+    Column(modifier.fillMaxWidth().appear(editing?.id), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        editing?.let { slot ->
+            SlotEditor(
+                slot,
+                known = schedule.slots.any { it.id == slot.id },
+                onSave = {
+                    onChange(schedule.save(it))
+                    editing = null
+                },
+                onDelete = {
+                    onChange(schedule.delete(slot.id))
+                    editing = null
+                },
+                onBack = { editing = null },
+            )
+            return@Column
+        }
+        Heading("Blocages programmés", "Accueil", onBack)
+        Text(
+            if (active != null) "Blocage en cours jusqu'à ${active.end.format(hour)}. Le programme est verrouillé jusque-là."
+            else "La tablette se bloque et se débloque toute seule aux heures choisies. Le reste du temps, elle est libre.",
+        )
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(schedule.slots, key = { it.id }) { slot ->
+                Row(
+                    Modifier.fillMaxWidth().panel(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${slot.start.format(hour)} à ${slot.end.format(hour)}",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(slot.whenText(LocalDate.now()), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { editing = slot }, enabled = !locked) { Text("Modifier") }
+                    Switch(
+                        slot.enabled, onCheckedChange = { onChange(schedule.save(slot.copy(enabled = it))) },
+                        Modifier.semantics { contentDescription = "Séance de ${slot.start.format(hour)} active" },
+                        enabled = !locked,
+                    )
+                }
+            }
+        }
+        Button(
+            onClick = {
+                val start = LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1)
+                editing = Slot(UUID.randomUUID().toString(), start, start.plusHours(1))
+            },
+            Modifier.align(Alignment.End),
+            enabled = !locked,
+        ) { Text("Ajouter une séance") }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.SlotEditor(
+    slot: Slot,
+    known: Boolean,
+    onSave: (Slot) -> Unit,
+    onDelete: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var start by remember { mutableStateOf(slot.start) }
+    var end by remember { mutableStateOf(slot.end) }
+    var days by remember { mutableStateOf(slot.days) }
+    // Quelle heure est en train d'être choisie : vrai pour le début.
+    var picking by remember { mutableStateOf<Boolean?>(null) }
+    val now = LocalDateTime.now()
+    // Une heure déjà passée aujourd'hui veut dire demain.
+    val date = now.toLocalDate().plusDays(if (start >= now.toLocalTime().truncatedTo(ChronoUnit.MINUTES)) 0 else 1)
+    val result = Slot(slot.id, start, end, days, if (days.isEmpty()) date else null)
+
+    Heading(if (known) "Modifier la séance" else "Nouvelle séance", "Annuler", onBack)
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            HourButton("Début", start) { picking = true }
+            HourButton("Fin", end) { picking = false }
+        }
+        Text("Répéter chaque semaine", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DayOfWeek.entries.forEach { day ->
+                FilterChip(
+                    day in days,
+                    onClick = { days = if (day in days) days - day else days + day },
+                    label = { Text(day.short()) },
+                )
+            }
+        }
+        if (days.isEmpty()) Text("Aucun jour choisi : la séance aura lieu une seule fois, ${dayName(date, now.toLocalDate())}.")
+        if (!result.valid) {
+            Text(
+                "Une séance dure entre 1 minute et ${Slot.MAX_MINUTES / 60} heures.",
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else {
+            val tomorrow = if (end <= start) ", et finit le lendemain" else ""
+            Text("La séance dure ${duration(result.minutes * 60L)}$tomorrow.")
+            if (Schedule(listOf(result)).active(now) != null) {
+                Text("Le blocage commencera dès l'enregistrement.", color = MaterialTheme.colorScheme.tertiary)
+            }
+        }
+    }
+    Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (known) TextButton(onClick = onDelete) { Text("Supprimer") }
+        Button(onClick = { onSave(result) }, enabled = result.valid) { Text("Enregistrer") }
+    }
+    picking?.let { first ->
+        HourDialog(if (first) "Début" else "Fin", if (first) start else end, onDismiss = { picking = null }) {
+            if (first) start = it else end = it
+            picking = null
+        }
+    }
+}
+
+@Composable
+private fun HourButton(label: String, time: LocalTime, onClick: () -> Unit) {
+    FilledTonalButton(onClick, shape = MaterialTheme.shapes.medium) {
+        Column {
+            Text(label)
+            Text(time.format(hour), style = MaterialTheme.typography.displaySmall)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HourDialog(title: String, time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+    val state = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { TimePicker(state) },
+        confirmButton = { Button(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("Choisir") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        modifier = Modifier.widthIn(max = 680.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    )
+}

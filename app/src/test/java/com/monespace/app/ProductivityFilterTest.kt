@@ -34,6 +34,7 @@ class ProductivityFilterTest {
     @Test fun `montre les applis d'apprentissage et de creation`() {
         assertTrue(shown("com.udemy.android", ApplicationInfo.CATEGORY_VIDEO))
         assertTrue(shown("jp.co.celsys.clipstudiopaint.googleplay", ApplicationInfo.CATEGORY_IMAGE))
+        assertTrue(shown("com.pinterest", ApplicationInfo.CATEGORY_SOCIAL, label = "Pinterest"))
         assertTrue(shown("com.linkedin.android.learning"))
         assertTrue(shown("x.y", label = "Académie de dessin"))
         assertTrue(shown("x.y", label = "Infinite Painter"))

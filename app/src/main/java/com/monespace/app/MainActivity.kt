@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,20 +41,49 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && leaveHome(intent)) {
+            finish()
+            return
+        }
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent {
             SpaceTheme { Space() }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        leaveHome(intent)
+    }
+
+    /**
+     * Bouton Accueil hors séance : Kansei laisse la place à l'accueil habituel de la tablette.
+     * Il reste l'écran d'accueil d'Android, pour être déjà en place au prochain blocage.
+     * Son icône et le début d'une séance l'ouvrent toujours.
+     */
+    private fun leaveHome(intent: Intent): Boolean {
+        if (!intent.hasCategory(Intent.CATEGORY_HOME)) return false
+        val store = Store(this)
+        // Installation pas finie : il faut pouvoir revenir ici.
+        if (store.session(LocalDateTime.now()) != null || !Apps.isServiceEnabled(this)) return false
+        if (!Apps.openMainSpace(this)) return false
+        store.pauseDrawing(System.currentTimeMillis())
+        FloatingReferenceActivity.close()
+        GestureActivity.close()
+        return true
+    }
 }
 
-private enum class Screen { HOME, APPS, WARMUP, SESSION, FINISHED, REDO, MANGA, PROGRESS, IMAGES }
+private enum class Screen { HOME, APPS, WARMUP, SESSION, FINISHED, REDO, MANGA, PROGRESS, IMAGES, GESTURE, SCHEDULE, SETTINGS }
 
 @Composable
 private fun Space() {
     val context = LocalContext.current
     val store = remember { Store(context) }
-    var blocking by remember { mutableStateOf(store.blocking) }
+    var schedule by remember { mutableStateOf(store.schedule) }
+    var session by remember { mutableStateOf(store.session(LocalDateTime.now())) }
+    var next by remember { mutableStateOf(schedule.next(LocalDateTime.now())) }
+    val blocking = session != null
     var allowed by remember { mutableStateOf(store.allowed) }
     var isHome by remember { mutableStateOf(Apps.isDefaultHome(context)) }
     var serviceOn by remember { mutableStateOf(Apps.isServiceEnabled(context)) }
@@ -73,10 +104,25 @@ private fun Space() {
     var refresh by remember { mutableIntStateOf(0) }
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
 
+    fun checkSession() {
+        val now = LocalDateTime.now()
+        session = store.session(now)
+        next = schedule.next(now)
+        // Ni les applis autorisées ni les données (qui contiennent le programme) ne se changent pendant une séance.
+        if (session != null && (screen == Screen.APPS || screen == Screen.SETTINGS)) screen = Screen.HOME
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            checkSession()
+            delay(1_000)
+        }
+    }
+
     // Au retour des réglages Android, l'état des autorisations a pu changer.
     LifecycleResumeEffect(Unit) {
         if (store.drawingSince > 0) {
-            val now = System.currentTimeMillis()
+            val now = store.drawingEnd(System.currentTimeMillis())
             when (store.drawingFor) {
                 DrawingFor.REDO -> {
                     redo = redo?.addDrawing(store.drawingSince, now)
@@ -92,7 +138,7 @@ private fun Space() {
                     warmup = warmup.copy(attempt = warmup.attempt.addDrawing(store.drawingSince, now))
                     store.warmup = warmup
                 }
-                DrawingFor.MANGA, DrawingFor.FREE -> Unit
+                DrawingFor.MANGA, DrawingFor.GESTURE, DrawingFor.FREE -> Unit
             }
             // Fuseau horaire de la tablette. Une séance compte pour le jour où elle a commencé.
             val day = Instant.ofEpochMilli(store.drawingSince).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -100,12 +146,15 @@ private fun Space() {
             store.journal = journal
             store.drawingSince = 0
             FloatingReferenceActivity.close()
+            GestureActivity.close()
         }
         pending?.let {
             pending = null
             it()
         }
         warmup = warmup.on(LocalDate.now())
+        schedule = schedule.clean(LocalDateTime.now()).also { if (it != schedule) store.schedule = it }
+        checkSession()
         isHome = Apps.isDefaultHome(context)
         serviceOn = Apps.isServiceEnabled(context)
         refresh++
@@ -163,15 +212,13 @@ private fun Space() {
         }
     }
 
+    /** L'IA tourne dans un autre processus : elle lit ces points dans un fichier. */
+    fun shareRework() = MemoryFiles(context.filesDir).saveRework(journal.toRework.map { it.rework })
+
     fun openImages(kind: RefKind) {
         refKind = kind
         imagesFrom = screen
         screen = Screen.IMAGES
-    }
-
-    fun setBlocking(value: Boolean) {
-        store.blocking = value
-        blocking = value
     }
 
     Column(
@@ -210,6 +257,53 @@ private fun Space() {
             )
             return@Column
         }
+        if (screen == Screen.SETTINGS) {
+            SettingsScreen(
+                store.lastBackup,
+                onSaved = { store.lastBackup = LocalDate.now() },
+                // Relit toutes les données.
+                onRestored = {
+                    screen = Screen.HOME
+                    (context as ComponentActivity).recreate()
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+        if (screen == Screen.SCHEDULE) {
+            ScheduleSection(
+                schedule, session,
+                onChange = {
+                    // Une séance a pu commencer entre-temps.
+                    if (store.session(LocalDateTime.now()) == null) {
+                        schedule = it
+                        store.schedule = it
+                    }
+                    checkSession()
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+        if (screen == Screen.GESTURE) {
+            GestureScreen(
+                references.of(RefKind.CORPS), clipState,
+                onImages = { openImages(RefKind.CORPS) },
+                onStart = { series, inClip ->
+                    if (inClip && FloatingReferenceActivity.supported(context)) {
+                        pending = { draw(DrawingFor.GESTURE) }
+                        GestureActivity.open(context, series, floating = true)
+                    } else {
+                        GestureActivity.open(context, series, floating = false)
+                    }
+                },
+                onBack = { screen = Screen.HOME },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
         if (screen == Screen.IMAGES) {
             ReferenceSection(
                 references,
@@ -218,7 +312,7 @@ private fun Space() {
                     store.references = it
                 },
                 start = refKind,
-                backLabel = if (imagesFrom == Screen.HOME) "Accueil" else "Exercice",
+                backLabel = if (imagesFrom == Screen.GESTURE) "Poses rapides" else "Exercice",
                 onBack = { screen = imagesFrom },
                 modifier = Modifier.weight(1f),
             )
@@ -308,6 +402,7 @@ private fun Space() {
                 canDraw = clipState == ClipStudio.READY,
                 onDraw = { draw(DrawingFor.MANGA) },
                 onAssistant = { manga, draft ->
+                    shareRework()
                     context.startActivity(AssistantActivity.intent(context, manga, draft))
                 },
                 onBack = { screen = Screen.HOME },
@@ -332,6 +427,14 @@ private fun Space() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Clock()
             Spacer(Modifier.weight(1f))
+            if (!blocking) {
+                IconButton(onClick = { screen = Screen.SETTINGS }) { Icon(Icons.Default.Settings, "Réglages") }
+            }
+            OutlinedButton(onClick = {
+                shareRework()
+                CoursesActivity.open(context)
+            }) { Text("Mes cours") }
+            Spacer(Modifier.width(16.dp))
             val today = LocalDate.now()
             Row(
                 Modifier.clip(MaterialTheme.shapes.medium).clickable { screen = Screen.PROGRESS }.padding(8.dp),
@@ -365,6 +468,7 @@ private fun Space() {
                     modifier = m,
                 )
             }
+            val gesture = @Composable { m: Modifier -> GestureCard(onOpen = { screen = Screen.GESTURE }, m) }
             val construction = @Composable { m: Modifier ->
                 PartCard(
                     Part.CONSTRUCTION, progress,
@@ -372,7 +476,6 @@ private fun Space() {
                         part = Part.CONSTRUCTION
                         screen = Screen.SESSION
                     },
-                    onImages = { openImages(RefKind.OBJET) },
                     onFinished = { screen = Screen.FINISHED },
                     modifier = m,
                 )
@@ -392,14 +495,20 @@ private fun Space() {
             // Côte à côte en paysage, pour laisser de la place aux applis.
             if (LocalConfiguration.current.screenWidthDp >= 840) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    warmupCard(Modifier.weight(1.1f))
+                    warmupCard(Modifier.weight(1f))
+                    gesture(Modifier.weight(1f))
+                    construction(Modifier.weight(1f))
+                    mangas(Modifier.weight(1.2f))
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    warmupCard(Modifier.weight(1f))
+                    gesture(Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     construction(Modifier.weight(1f))
                     mangas(Modifier.weight(1f))
                 }
-            } else {
-                warmupCard(Modifier.fillMaxWidth())
-                construction(Modifier.fillMaxWidth())
-                mangas(Modifier.fillMaxWidth())
             }
         }
 
@@ -416,18 +525,15 @@ private fun Space() {
 
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (blocking) {
-                // TEST : bouton à retirer dans la version finale.
-                OutlinedButton(onClick = { setBlocking(false) }) {
-                    Text("Désactiver le blocage (test)")
-                }
-            } else {
+            Text(blockStatus(session, next, LocalDateTime.now()), Modifier.weight(1f))
+            if (!blocking) {
                 TextButton(onClick = { Apps.openMainSpace(context) }) { Text("Espace principal") }
                 OutlinedButton(onClick = { screen = Screen.APPS }) { Text("Choisir les applis") }
-                Button(onClick = { setBlocking(true) }, enabled = isHome && serviceOn) {
-                    Text("Activer le blocage")
+                Button(onClick = { screen = Screen.SCHEDULE }, enabled = isHome && serviceOn) {
+                    Text("Programmer le blocage")
                 }
             }
         }
@@ -469,6 +575,7 @@ private fun Setup(
             Text("À faire une seule fois", style = MaterialTheme.typography.titleMedium)
             Step("1. Choisir Kansei comme écran d'accueil", isHome, enabled, onHome)
             Step("2. Activer « Kansei – Blocage » dans Accessibilité", serviceOn, enabled, onService)
+            Text("Hors séance, le bouton Accueil ouvrira ton accueil habituel. Kansei ne prend sa place que pendant un blocage.")
         }
     }
 }

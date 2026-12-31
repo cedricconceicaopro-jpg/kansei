@@ -26,7 +26,7 @@ data class Request(val label: String, val prompt: String, val needsText: Boolean
 object Mentor {
     const val MAX_INPUT = 2_000
     private const val MAX_STORY = 4_000
-    private const val MAX_HISTORY = 4_000
+    private const val MAX_HISTORY = 3_000
 
     val requests = listOf(
         Request("Pose-moi des questions", "Pose-moi 3 questions pour améliorer mon histoire."),
@@ -110,6 +110,9 @@ class Chat(
                 if (state.value.writing.isNullOrBlank()) error = "L'IA n'a rien répondu. Réessaie."
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: AiRefusal) {
+                mutable.update { it.copy(writing = "") }
+                error = e.message
             } catch (e: Exception) {
                 error = "L'IA a rencontré un problème : ${e.message ?: e.javaClass.simpleName}"
             } finally {

@@ -83,11 +83,14 @@ object Apps {
             // Les Réglages déclarent un faux écran d'accueil utilisé pendant le démarrage.
             .filter { it.packageName != context.packageName && it.packageName != settingsPackage(context) }
 
-    fun openMainSpace(context: Context) {
-        val home = otherHomes(context).firstOrNull() ?: return
+    /** Faux s'il n'y a pas d'autre écran d'accueil. */
+    fun openMainSpace(context: Context): Boolean {
+        val home = otherHomes(context).firstOrNull() ?: return false
         context.startActivity(
-            Intent(homeIntent).setComponent(home).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(homeIntent).setComponent(home)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
         )
+        return true
     }
 
     fun isUserApp(context: Context, pkg: String): Boolean =
@@ -95,10 +98,13 @@ object Apps {
             otherHomes(context).any { it.packageName == pkg } ||
             pkg == settingsPackage(context)
 
+    fun keyboards(context: Context): Set<String> =
+        context.getSystemService(InputMethodManager::class.java)
+            ?.enabledInputMethodList.orEmpty().mapTo(mutableSetOf()) { it.packageName }
+
     fun exempt(context: Context): Set<String> = buildSet {
         add(context.packageName)
-        context.getSystemService(InputMethodManager::class.java)
-            ?.enabledInputMethodList?.forEach { add(it.packageName) }
+        addAll(keyboards(context))
         context.getSystemService(TelecomManager::class.java)
             ?.defaultDialerPackage?.let(::add)
     }

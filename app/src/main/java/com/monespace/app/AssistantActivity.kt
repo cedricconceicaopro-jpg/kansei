@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +42,10 @@ class AssistantActivity : ComponentActivity() {
         val prefs = getSharedPreferences("assistant", MODE_PRIVATE)
         val key = "chat_${intent.getStringExtra(ID)}"
         chat = Chat(
-            brainFactory?.invoke() ?: GemmaBrain(model.file, cacheDir),
+            brainFactory?.invoke() ?: ChosenBrain(this, GemmaBrain(model.file, cacheDir)),
             // Doit survivre à l'écran, le temps de fermer proprement le modèle.
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            Mentor.instructions(intent.getStringExtra(STORY).orEmpty()),
+            Mentor.instructions(intent.getStringExtra(STORY).orEmpty()) + MemoryFiles(filesDir).load().prompt(),
             prefs.getString(key, null)?.let(Mentor::fromJson).orEmpty(),
         ) { lines -> prefs.edit { putString(key, Mentor.toJson(lines)) } }
 
@@ -54,26 +55,19 @@ class AssistantActivity : ComponentActivity() {
                     Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    var state by remember { mutableStateOf(model.state()) }
-                    LaunchedEffect(state) {
-                        if (state is ModelState.Downloading) {
-                            delay(1_000)
-                            // Relit même si le pourcentage n'a pas bougé.
-                            while (model.state().also { state = it } is ModelState.Downloading) delay(1_000)
-                        }
-                    }
+                    var state by rememberModelState(model)
                     val title = intent.getStringExtra(TITLE).orEmpty()
                     if (state == ModelState.Ready) {
                         ChatScreen(title, chat, intent.getStringExtra(DRAFT).orEmpty(), ::finish)
                     } else {
-                        DownloadScreen(
+                        Title("Assistant", ::finish)
+                        DownloadBody(
                             state,
                             onDownload = { state = model.download() },
                             onCancel = {
                                 model.cancel()
                                 state = model.state()
                             },
-                            onBack = ::finish,
                         )
                     }
                 }
@@ -113,14 +107,27 @@ private fun Title(text: String, onBack: () -> Unit, extra: @Composable () -> Uni
     }
 }
 
+/** Suit le téléchargement tant que l'écran est affiché. */
 @Composable
-private fun DownloadScreen(
-    state: ModelState,
-    onDownload: () -> Unit,
-    onCancel: () -> Unit,
-    onBack: () -> Unit,
-) {
-    Title("Assistant", onBack)
+fun rememberModelState(model: ModelFile): MutableState<ModelState> {
+    val state = remember { mutableStateOf(model.state()) }
+    // Le choix de l'IA a pu changer dans les Réglages.
+    LifecycleResumeEffect(model) {
+        state.value = model.state()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(state.value) {
+        if (state.value is ModelState.Downloading) {
+            delay(1_000)
+            // Relit même si le pourcentage n'a pas bougé.
+            while (model.state().also { state.value = it } is ModelState.Downloading) delay(1_000)
+        }
+    }
+    return state
+}
+
+@Composable
+fun DownloadBody(state: ModelState, onDownload: () -> Unit, onCancel: () -> Unit) {
     when (state) {
         is ModelState.Downloading -> {
             Text(
@@ -132,8 +139,8 @@ private fun DownloadScreen(
             OutlinedButton(onClick = onCancel) { Text("Annuler le téléchargement") }
         }
         else -> {
-            Text("L'assistant utilise Gemma 4 E4B, directement sur ta tablette. Tes histoires n'en sortent pas.")
-            Text("Il faut le télécharger une seule fois : 3,7 Go, en Wi-Fi.")
+            Text("L'assistant utilise Gemma 4 E4B, directement sur ta tablette. Tes textes n'en sortent pas.")
+            Text("Il faut le télécharger une seule fois : 3,7 Go, en Wi-Fi. Sinon, tu peux choisir une IA en ligne dans les Réglages de l'accueil.")
             if (state is ModelState.Failed) Text(state.reason, color = MaterialTheme.colorScheme.error)
             Button(onClick = onDownload) {
                 Text(if (state is ModelState.Failed) "Réessayer" else "Télécharger")
@@ -159,6 +166,7 @@ private fun ColumnScope.ChatScreen(title: String, chat: Chat, draft: String, onB
             TextButton(onClick = chat::clear, enabled = !busy) { Text("Effacer") }
         }
     }
+    OnlineNotice()
     LazyColumn(Modifier.weight(1f), list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.lines.isEmpty()) {
             item {
