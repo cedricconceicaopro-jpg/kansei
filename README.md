@@ -81,6 +81,14 @@ L'appli est écrite en Kotlin avec Jetpack Compose. Une version que tu compiles 
 
 Ouvre une [issue](../../issues) avec le modèle de ton appareil, ta version d'Android, ce que tu faisais et, si possible, une capture d'écran.
 
+## Licence
+
+Copyright © 2026 cedricconceicaopro-jpg
+
+Kansei est un logiciel libre, sous licence [GNU GPL version 3](LICENSE). Tu peux l'utiliser, le modifier et le partager. Si tu distribues une version modifiée, tu dois aussi partager son code sous la même licence. L'appli est fournie sans aucune garantie.
+
+La police et l'IA gardent leurs propres licences.
+
 ## Crédits
 
 - Police [Zen Maru Gothic](https://fonts.google.com/specimen/Zen+Maru+Gothic), sous licence SIL Open Font License ([texte](app/src/main/assets/police-OFL.txt)).
