@@ -2,13 +2,17 @@
 
 # Kansei
 
+👉 **[Télécharger la dernière version](https://github.com/cedricconceicaopro-jpg/kansei/releases/latest)**
+
 **Finis ce que tu commences.** Kansei transforme une tablette Android en atelier de manga : pas de distraction, un exercice à la fois, et une IA privée pour t'aider à finir tes histoires.
 
 En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感性, la sensibilité.
 
-![Écran d'accueil de Kansei](docs/accueil.png)
-
 > **Version de test.** Kansei a été conçue pour une seule tablette, la Lenovo Legion Tab 3. Ailleurs, attends-toi à des défauts d'affichage, surtout sur téléphone. L'appli est en français.
+
+## Aperçu
+
+![Écran d'accueil de Kansei](docs/accueil.png)
 
 ## Ce que fait l'appli
 
