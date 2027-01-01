@@ -228,7 +228,8 @@ class MainActivityTest {
             scenario.moveToState(Lifecycle.State.RESUMED)
             rule.waitForIdle()
             // Le temps compte dans le journal, mais pas dans l'exercice en cours.
-            assertEquals(600L, Store(app).journal.seconds(LocalDate.now()))
+            // Une séance compte pour le jour où elle a commencé : la veille, juste après minuit.
+            assertEquals(600L, Store(app).journal.seconds(java.time.LocalDateTime.now().minusSeconds(600).toLocalDate()))
             assertEquals(Progress(), Store(app).progress)
         }
     }
@@ -279,12 +280,40 @@ class MainActivityTest {
         assertEquals("b", Store(app).references.pick(RefKind.CORPS, "a")?.id)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             rule.onNodeWithText("Dessiner").performClick()
-            rule.onNodeWithText("Ajouter des images").performClick()
+            rule.onNodeWithText("Choisir une image").performClick()
             rule.onNodeWithText("Corps (2)").performClick()
             rule.waitForIdle()
             scenario.onActivity { it.shot("images") }
             rule.onNodeWithText("Exercice").performClick()
             rule.onNodeWithText("Un objet en volumes").assertExists()
+            rule.onNodeWithText("Choisir une image").assertExists()
+        }
+    }
+
+    @Test fun `un exercice accepte une image de n'importe quelle section`() {
+        setUpTablet()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
+        val file = File(app.cacheDir, "pose.png")
+        Bitmap.createBitmap(300, 500, Bitmap.Config.ARGB_8888).let { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        listOf("o", "x").forEach { DrawingFiles(app, DrawingFiles.REFERENCES).import(Uri.fromFile(file), it) }
+        for (kind in RefKind.entries.filter { it != RefKind.OBJET }) {
+            Store(app).references = References(listOf(Reference("o", RefKind.OBJET), Reference("x", kind)))
+            ActivityScenario.launch(MainActivity::class.java).use { _ ->
+                rule.waitUntil(5_000) { rule.onAllNodesWithText(CLIP, substring = true).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNodeWithText("Dessiner").performClick()
+                rule.onNodeWithText("Mes images").performClick()
+                rule.onNodeWithText("${kind.label} (1)").performClick()
+                rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Image de référence").fetchSemanticsNodes().size == 1 }
+                rule.onNodeWithContentDescription("Image de référence").performClick()
+                rule.onNodeWithText("Utiliser cette image").performClick()
+                rule.onNodeWithText("Un objet en volumes").assertExists()
+                rule.onNodeWithText("Dessiner").performClick()
+                rule.waitForIdle()
+                val opened = shadowOf(app).nextStartedActivity
+                assertEquals(FloatingReferenceActivity::class.java.name, opened.component?.className)
+                assertTrue(kind.label, opened.extras!!.run { keySet().any { k -> getString(k) == "x" } })
+            }
+            shadowOf(app).clearNextStartedActivities()
         }
     }
 

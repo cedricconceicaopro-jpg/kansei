@@ -96,7 +96,9 @@ private fun Space() {
     var journal by remember { mutableStateOf(store.journal) }
     var references by remember { mutableStateOf(store.references) }
     var refKind by rememberSaveable { mutableStateOf(RefKind.OBJET) }
+    // Image choisie, et l'exercice pour lequel elle l'a été.
     var refId by rememberSaveable { mutableStateOf<String?>(null) }
+    var refFor by rememberSaveable { mutableStateOf<String?>(null) }
     // Où revenir après la bibliothèque d'images.
     var imagesFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
     // Dessin à lancer dès que l'image de référence est réduite dans sa fenêtre.
@@ -226,13 +228,13 @@ private fun Space() {
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         if (screen == Screen.APPS) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                BackButton("Accueil", { screen = Screen.HOME })
                 Text(
                     "Applis de productivité",
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineMedium,
                 )
-                Button(onClick = { screen = Screen.HOME }) { Text("Terminé") }
             }
             AppGrid(apps, Modifier.weight(1f), checked = allowed) { app ->
                 allowed = if (app.pkg in allowed) allowed - app.pkg else allowed + app.pkg
@@ -304,6 +306,13 @@ private fun Space() {
             )
             return@Column
         }
+        // Depuis la bibliothèque aussi, il faut savoir quel exercice est en cours.
+        val where = if (screen == Screen.IMAGES) imagesFrom else screen
+        val exercise = if (where == Screen.REDO) redo?.exercise else progress.attempt(part)?.exercise
+        fun choose(id: String?) {
+            refId = id
+            refFor = exercise?.id
+        }
         if (screen == Screen.IMAGES) {
             ReferenceSection(
                 references,
@@ -314,21 +323,29 @@ private fun Space() {
                 start = refKind,
                 backLabel = if (imagesFrom == Screen.GESTURE) "Poses rapides" else "Exercice",
                 onBack = { screen = imagesFrom },
+                // Les poses prennent toute la section Corps : rien à choisir.
+                onUse = if (imagesFrom == Screen.GESTURE) null else ({
+                    choose(it.id)
+                    screen = imagesFrom
+                }),
                 modifier = Modifier.weight(1f),
             )
             return@Column
         }
-        val exercise = if (screen == Screen.REDO) redo?.exercise else progress.attempt(part)?.exercise
         val guide = exercise?.let { Guides[it] }
-        val images = guide?.let { references.of(it.kind) }.orEmpty()
-        val reference = images.firstOrNull { it.id == refId } ?: images.firstOrNull()
+        // N'importe quelle section convient ; sans choix, celle conseillée pour l'exercice.
+        val reference = guide?.let { g ->
+            references.items.firstOrNull { it.id == refId && refFor == exercise.id } ?: references.of(g.kind).firstOrNull()
+        }
         val video: (() -> Unit)? = guide?.video?.let { { context.startActivity(VideoActivity.intent(context, it)) } }
         val side: (@Composable (Modifier) -> Unit)? = guide?.let {
             { m ->
                 ReferencePanel(
-                    it.kind, reference, several = images.size > 1,
-                    onOther = { refId = references.pick(it.kind, reference?.id)?.id },
-                    onLibrary = { openImages(it.kind) },
+                    it.kind, reference,
+                    several = reference != null && references.of(reference.kind).size > 1,
+                    anyImage = references.items.isNotEmpty(),
+                    onOther = { choose(references.pick(reference?.kind ?: it.kind, reference?.id)?.id) },
+                    onLibrary = { openImages(reference?.kind ?: it.kind) },
                     modifier = m,
                 )
             }
@@ -424,6 +441,7 @@ private fun Space() {
             return@Column
         }
 
+        val wide = LocalConfiguration.current.screenWidthDp >= 840
         Row(verticalAlignment = Alignment.CenterVertically) {
             Clock()
             Spacer(Modifier.weight(1f))
@@ -493,7 +511,7 @@ private fun Space() {
                 )
             }
             // Côte à côte en paysage, pour laisser de la place aux applis.
-            if (LocalConfiguration.current.screenWidthDp >= 840) {
+            if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     warmupCard(Modifier.weight(1f))
                     gesture(Modifier.weight(1f))

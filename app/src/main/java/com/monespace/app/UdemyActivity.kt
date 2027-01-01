@@ -73,7 +73,7 @@ class UdemyActivity : ComponentActivity() {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = { if (view.canGoBack()) view.goBack() }) { Text("Précédent") }
+                        BackButton("Retour", { if (view.canGoBack()) view.goBack() else finish() })
                         TextButton(onClick = { retry(view) }) { Text("Actualiser") }
                         Text(
                             notice ?: address, Modifier.weight(1f).padding(horizontal = 12.dp),

@@ -209,7 +209,7 @@ private fun FullSeries(
 ) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (run.done) {
-            Heading("Série terminée", "Fermer", onClose)
+            Heading("Série terminée", "Poses rapides", onClose)
             Text("Compare avec tes dessins : le mouvement se lit-il du premier coup d'œil ?")
             LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.weight(1f),
@@ -218,12 +218,12 @@ private fun FullSeries(
             ) { items(poses) { PoseView(it, Modifier.fillMaxWidth().aspectRatio(0.75f)) } }
             return@Column
         }
+        BackButton("Poses rapides", onClose)
         PoseView(poses[run.index], Modifier.weight(1f).fillMaxWidth())
         TimeBar(run)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(left(run), style = MaterialTheme.typography.headlineMedium)
             Text("Pose ${run.index + 1} sur ${run.count}", Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("Arrêter") }
             onShrink?.let { TextButton(onClick = it) { Text("Réduire") } }
             OutlinedButton(onClick = onPause) { Text(if (run.paused) "Reprendre" else "Pause") }
             Button(onClick = onNext) { Text("Suivante") }

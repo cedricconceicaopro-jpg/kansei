@@ -100,10 +100,10 @@ class AssistantActivity : ComponentActivity() {
 
 @Composable
 private fun Title(text: String, onBack: () -> Unit, extra: @Composable () -> Unit = {}) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackButton("Retour", onBack)
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
         extra()
-        TextButton(onClick = onBack) { Text("Retour") }
     }
 }
 

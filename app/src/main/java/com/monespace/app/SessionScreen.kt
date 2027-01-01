@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,15 +17,26 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/** Bouton de retour, toujours en haut à gauche : pas besoin de la barre d'Android. */
+@Composable
+fun BackButton(label: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalButton(onBack, modifier, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        // Le texte dit déjà où l'on retourne.
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(label, maxLines = 1)
+    }
+}
+
 /** Titre d'un écran et son bouton de retour. */
 @Composable
 fun Heading(title: String, backLabel: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackButton(backLabel, onBack)
         Text(
             title, Modifier.weight(1f),
             style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        TextButton(onClick = onBack) { Text(backLabel) }
     }
 }
 
@@ -175,6 +188,7 @@ fun SessionScreen(
         }
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackButton(backLabel, onBack)
         if (side != null && wide) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 steps(Modifier.weight(1.3f).fillMaxHeight())
@@ -188,7 +202,6 @@ fun SessionScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
             if (onFinished != null) TextButton(onClick = onFinished) { Text("Déjà faits") }
-            TextButton(onClick = onBack) { Text(backLabel) }
             OutlinedButton(onClick = onFinish, enabled = attempt.canFinish) { Text("J'ai fini") }
             Button(onClick = onDraw, enabled = clipStudio == ClipStudio.READY) { Text("Dessiner") }
         }

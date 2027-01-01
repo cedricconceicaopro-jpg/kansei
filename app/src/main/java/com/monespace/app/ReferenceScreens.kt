@@ -34,6 +34,8 @@ fun ReferenceSection(
     backLabel: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Choisit l'image pour l'exercice en cours. */
+    onUse: ((Reference) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val files = remember { DrawingFiles(context, DrawingFiles.REFERENCES) }
@@ -68,14 +70,14 @@ fun ReferenceSection(
         if (open != null) {
             Heading(open.kind.label, "Mes images") { openId = null }
             LocalImage(open.id, files, 1600, "Image de référence", Modifier.weight(1f).fillMaxWidth())
-            TextButton(
-                onClick = {
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = {
                     openId = null
                     files.delete(open.id)
                     onChange(references.delete(open.id))
-                },
-                Modifier.align(Alignment.End),
-            ) { Text("Retirer de Kansei") }
+                }) { Text("Retirer de Kansei") }
+                onUse?.let { Button(onClick = { it(open) }) { Text("Utiliser cette image") } }
+            }
             return@Column
         }
         Heading("Mes images", backLabel, onBack)
@@ -83,6 +85,9 @@ fun ReferenceSection(
             RefKind.entries.forEach {
                 FilterChip(kind == it, onClick = { kind = it }, label = { Text("${it.label} (${references.of(it).size})") })
             }
+        }
+        if (onUse != null && references.items.isNotEmpty()) {
+            Text("Touche une image, de n'importe quelle section, pour l'utiliser dans ton exercice.")
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val shown = references.of(kind)
@@ -119,6 +124,8 @@ fun ReferencePanel(
     kind: RefKind,
     reference: Reference?,
     several: Boolean,
+    /** Il y a des images dans une section ou une autre. */
+    anyImage: Boolean,
     onOther: () -> Unit,
     onLibrary: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,7 +140,7 @@ fun ReferencePanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text("Aucune image dans « ${kind.label} »")
-                FilledTonalButton(onClick = onLibrary) { Text("Ajouter des images") }
+                FilledTonalButton(onClick = onLibrary) { Text(if (anyImage) "Choisir une image" else "Ajouter des images") }
             }
         } else {
             LocalImage(reference.id, files, 1200, "Image de référence", Modifier.fillMaxWidth().weight(1f))

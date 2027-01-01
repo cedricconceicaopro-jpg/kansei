@@ -142,6 +142,7 @@ private fun QuestionScreen(
     val question = storyQuestions[index]
     var hint by rememberSaveable(question.id) { mutableIntStateOf(-1) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackButton("Fiche", onClose)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -174,7 +175,6 @@ private fun QuestionScreen(
                 Text(if (hint < 0) "Donne-moi une piste" else "Une autre piste")
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("Fiche") }
             if (index > 0) TextButton(onClick = { onMove(index - 1) }) { Text("Précédent") }
             Button(onClick = { onMove(index + 1) }) {
                 Text(if (index == storyQuestions.lastIndex) "Terminer" else "Suivant")

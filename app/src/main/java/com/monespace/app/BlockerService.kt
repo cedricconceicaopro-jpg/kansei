@@ -7,14 +7,17 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalDateTime
+
+/** Appli au premier plan, null si on ne sait pas encore. Jamais enregistrée. */
+object Front {
+    val app = MutableStateFlow<String?>(null)
+}
 
 /** Pendant une séance, ramène à Kansei dès qu'une application non autorisée est au premier plan. */
 class BlockerService : AccessibilityService() {
     private val store by lazy { Store(this) }
-
-    /** Dernière appli vue au premier plan, null si on ne sait pas encore. */
-    private var front: String? = null
 
     /** Chaque minute et à chaque réveil : une séance peut commencer alors qu'une appli est déjà ouverte. */
     private val clock = object : BroadcastReceiver() {
@@ -36,6 +39,7 @@ class BlockerService : AccessibilityService() {
     override fun onDestroy() {
         // Le service peut être détruit sans avoir été connecté.
         runCatching { unregisterReceiver(clock) }
+        Front.app.value = null
         super.onDestroy()
     }
 
@@ -44,13 +48,13 @@ class BlockerService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         // Un clavier ou un panneau du système s'affiche par-dessus l'appli, sans la remplacer.
         if (pkg != packageName && (pkg in Apps.keyboards(this) || !Apps.isUserApp(this, pkg))) return
-        front = pkg
+        Front.app.value = pkg
         check()
     }
 
     private fun check() {
         if (store.session(LocalDateTime.now()) == null) return
-        val pkg = front
+        val pkg = Front.app.value
         // Revérifié ici : une appli cochée avant l'ajout du filtre (YouTube...) reste bloquée.
         val allowed = store.allowed.filterTo(mutableSetOf()) { it == pkg && Apps.isProductive(this, it) }
         val block = pkg == null || BlockRules.shouldBlock(
