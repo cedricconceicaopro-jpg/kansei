@@ -37,7 +37,7 @@ class Backup(private val context: Context) {
                 write()
                 zip.closeEntry()
             }
-            entry(SETTINGS) { zip.write(toJson(settings()) { it != "drawing_since" && it != "drawing_until" }.toByteArray()) }
+            entry(SETTINGS) { zip.write(toJson(settings()) { it !in setOf("drawing_since", "drawing_until", "reminded") }.toByteArray()) }
             entry(CHATS) { zip.write(toJson(chats()) { it.startsWith(CHAT) }.toByteArray()) }
             val all = folders.flatMap { name ->
                 File(context.filesDir, name).listFiles().orEmpty().filter { it.isFile && it.extension != "tmp" }.map { "$name/${it.name}" to it }

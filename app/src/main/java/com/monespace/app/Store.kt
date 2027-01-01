@@ -19,6 +19,13 @@ class Store(context: Context) {
         get() = prefs.getString("schedule", null)?.let(Schedule::fromJson) ?: Schedule()
         set(value) = prefs.edit { putString("schedule", value.toJson()) }
 
+    /** Début du blocage déjà annoncé par une notification. */
+    var reminded: String?
+        get() = prefs.getString("reminded", null)
+        set(value) {
+            if (value != reminded) prefs.edit { putString("reminded", value) }
+        }
+
     /** Séance de blocage en cours. Rien ne l'arrête avant l'heure de fin. */
     fun session(now: LocalDateTime): Session? = schedule.active(now)
 

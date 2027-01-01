@@ -4,6 +4,9 @@
     <!-- Télécharger le modèle de l'assistant et regarder les leçons en vidéo. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Prévenir avant un blocage. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -102,6 +105,10 @@
         <!-- Accès à la puce graphique pour l'IA. -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
 
         <service
             android:name=".BlockerService"

@@ -124,6 +124,8 @@ private fun Space() {
 
     // Au retour des réglages Android, l'état des autorisations a pu changer.
     LifecycleResumeEffect(Unit) {
+        // Des étapes ont pu être cochées au-dessus de l'appli de dessin.
+        warmup = store.warmup
         if (store.drawingSince > 0) {
             val now = store.drawingEnd(System.currentTimeMillis())
             when (store.drawingFor) {
@@ -245,7 +247,12 @@ private fun Space() {
                 backLabel = "Accueil",
                 drawing = drawing,
                 onToggle = { saveWarmup(warmup.copy(attempt = warmup.attempt.toggle(it))) },
-                onDraw = { draw(DrawingFor.WARMUP) },
+                // Le service affiche les cases au-dessus de l'appli de dessin.
+                onDraw = {
+                    // Le panneau relit l'échauffement enregistré : ce doit être celui du jour, pas celui d'hier.
+                    saveWarmup(warmup.on(LocalDate.now()))
+                    draw(DrawingFor.WARMUP)
+                },
                 onFinish = {
                     saveWarmup(warmup.copy(done = true))
                     screen = Screen.HOME
@@ -286,6 +293,7 @@ private fun Space() {
                     if (store.session(LocalDateTime.now()) == null) {
                         schedule = it
                         store.schedule = it
+                        Reminder.update(context)
                     }
                     checkSession()
                 },

@@ -182,6 +182,87 @@ class BlockingTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun `dessiner l'echauffement du jour ne reprend pas les cases d'hier`() {
+        setUpTablet()
+        val store = Store(app)
+        val today = java.time.LocalDate.now()
+        store.warmup = WarmupState(today.minusDays(1)).let { it.copy(attempt = it.attempt.copy(checked = setOf(0, 1, 2))) }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            rule.onAllNodesWithText("Commencer")[0].performClick()
+            rule.onNodeWithText("J'ai fini").assertExists()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("Dessiner") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("Dessiner").performClick()
+            rule.waitForIdle()
+            assertTrue(store.drawingSince > 0)
+            assertEquals(WarmupState(today), store.warmup)
+        }
+        store.drawingSince = 0
+    }
+
+    @Test fun `les cases de l'echauffement ne se cochent que si on les touche`() {
+        setUpTablet()
+        val store = Store(app)
+        store.warmup = WarmupState(java.time.LocalDate.now())
+        val service = Robolectric.setupService(BlockerService::class.java)
+        fun open(pkg: String, window: String = "$pkg.Main") = service.onAccessibilityEvent(
+            AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply {
+                packageName = pkg
+                className = window
+            },
+        )
+        fun panel() = Class.forName("android.view.WindowManagerGlobal").run {
+            shadowOf(Looper.getMainLooper()).idle()
+            val all = getMethod("getInstance").invoke(null)
+            getDeclaredField("mViews").apply { isAccessible = true }.get(all) as List<*>
+        }.filterIsInstance<android.widget.LinearLayout>().singleOrNull()
+        fun boxes() = (panel()!!.getChildAt(1) as android.widget.LinearLayout).let { l -> List(l.childCount) { l.getChildAt(it) as android.widget.CheckBox } }
+        fun checked() = store.warmup.attempt.checked
+
+        // Un autre dessin que l'échauffement : pas de panneau.
+        store.drawingFor = DrawingFor.FREE
+        store.drawingSince = 1
+        open(clip)
+        assertNull(panel())
+        store.drawingFor = DrawingFor.WARMUP
+        open(clip)
+        assertEquals(3, boxes().size)
+        // Ouvrir, revenir, attendre : rien ne se coche.
+        open(clip)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertTrue(checked().isEmpty() && boxes().none { it.isChecked })
+        // L'affichage du panneau ne fait pas croire que Kansei est devant.
+        open(app.packageName, "android.widget.LinearLayout")
+        assertEquals(clip, Front.app.value)
+        boxes()[1].performClick()
+        assertEquals(setOf(1), checked())
+        panel()!!.let { root ->
+            val width = (320 * app.resources.displayMetrics.density).toInt()
+            root.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.UNSPECIFIED,
+            )
+            root.layout(0, 0, width, root.measuredHeight)
+            root.jumpDrawablesToCurrentState()
+            val bitmap = android.graphics.Bitmap.createBitmap(width, root.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bitmap))
+            java.io.File("build/captures/panneau.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        boxes()[1].performClick()
+        assertTrue(checked().isEmpty())
+        // Il disparaît dans une autre appli et revient avec l'appli de dessin.
+        open(game)
+        assertNull(panel())
+        open(clip)
+        // Un clic déjà en route au moment où il apparaît est ignoré.
+        boxes()[0].performClick()
+        assertTrue(checked().isEmpty() && !boxes()[0].isChecked)
+        open(app.packageName, MainActivity::class.java.name)
+        assertNull(panel())
+        store.drawingSince = 0
+        service.onDestroy()
+    }
+
     @Test fun `une seance se programme a une date choisie dans le calendrier`() {
         setUpTablet()
         val day = java.time.YearMonth.now().plusMonths(1).atDay(15)

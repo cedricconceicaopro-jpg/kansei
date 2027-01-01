@@ -11,8 +11,8 @@ android {
         applicationId = "com.monespace.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.9.2"
+        versionCode = 24
+        versionName = "2.0.1"
         // Seul type de puce utile ici : évite de doubler la taille de l'appli.
         ndk { abiFilters += "arm64-v8a" }
     }

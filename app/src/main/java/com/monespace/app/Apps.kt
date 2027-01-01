@@ -44,6 +44,13 @@ object Apps {
         false
     }
 
+    fun isDrawing(context: Context, pkg: String): Boolean = try {
+        val pm = context.packageManager
+        ProductivityFilter.isDrawing(pkg, pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString())
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
     /** Applis de productivité, sauf la nôtre et les Réglages (qui permettraient de couper le blocage). */
     fun selectable(context: Context): List<AppInfo> {
         val pm = context.packageManager

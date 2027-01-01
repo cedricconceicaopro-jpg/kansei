@@ -1,6 +1,12 @@
 package com.monespace.app
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,10 +17,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,6 +75,21 @@ fun ScheduleSection(
     var editing by remember { mutableStateOf<Slot?>(null) }
     val locked = active != null
     LaunchedEffect(locked) { if (locked) editing = null }
+    val context = LocalContext.current
+    var notified by remember { mutableStateOf(Reminder.enabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        notified = Reminder.enabled(context)
+        onPauseOrDispose { }
+    }
+    val ask = rememberLauncherForActivityResult(RequestPermission()) {
+        notified = Reminder.enabled(context)
+        Reminder.update(context)
+    }
+    val openSettings = {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+    }
     BackHandler { if (editing != null) editing = null else onBack() }
 
     Column(modifier.fillMaxWidth().appear(editing?.id), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -77,6 +100,7 @@ fun ScheduleSection(
                 onSave = {
                     onChange(schedule.save(it))
                     editing = null
+                    if (!notified && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
                 },
                 onDelete = {
                     onChange(schedule.delete(slot.id))
@@ -91,6 +115,14 @@ fun ScheduleSection(
             if (active != null) "Blocage en cours jusqu'à ${active.end.format(hour)}. Le programme est verrouillé jusque-là."
             else "La tablette se bloque et se débloque toute seule aux heures choisies. Le reste du temps, elle est libre.",
         )
+        if (notified) {
+            Text("Une notification te prévient ${Reminder.MINUTES} minutes avant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (!locked) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Autorise les notifications pour être prévenu ${Reminder.MINUTES} minutes avant.", Modifier.weight(1f))
+                FilledTonalButton(onClick = openSettings) { Text("Autoriser") }
+            }
+        }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(schedule.slots, key = { it.id }) { slot ->
                 Row(
