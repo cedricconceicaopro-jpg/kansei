@@ -120,7 +120,7 @@ object Tutor {
 
     fun exercise(sheet: Sheet) =
         "Propose un seul exercice pratique de 15 à 20 minutes pour appliquer cette leçon, adapté à son sujet. " +
-            "Si la leçon parle de dessin, il se fait dans Clip Studio Paint. " +
+            "Si la leçon parle de dessin, il se fait dans une appli de dessin. " +
             "Donne un titre, 3 ou 4 étapes numérotées, puis une phrase qui commence par « C'est fini quand ». Leçon :\n" + source(sheet)
 
     /** Vide si l'IA n'a pas suivi la forme demandée : le texte est alors montré tel quel. */

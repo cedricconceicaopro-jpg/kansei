@@ -78,8 +78,7 @@ object ProductivityFilter {
         "busuu", "memrise", "photomath", "geogebra", "wolframalpha", "sololearn", "quizlet",
         "pronote", "moodle", "ankidroid",
         // Création
-        "clipstudio", "ibispaint", "krita", "infinitepainter", "medibang", "sketchbook",
-        "artflow", "canva", "figma",
+        "canva", "figma",
         // Documents et notes
         "goodnotes", "noteshelf", "xodo", "wpsoffice", "deepl",
     )
@@ -90,11 +89,23 @@ object ProductivityFilter {
         "courses", "study", "etudes", "revision", "revisions", "math", "maths", "edx",
         "language", "languages", "langues", "dictionary", "dictionnaire", "translate",
         "translator", "traduction", "traducteur",
-        "paint", "painter", "painting", "drawing", "dessin", "sketch",
         "calculator", "calculatrice", "calendar", "calendrier", "agenda", "deskclock", "horloge",
         "note", "notes", "notepad", "todo", "tasks", "taches", "pomodoro", "office", "pdf",
         "scanner", "files", "fichiers", "recorder", "dictaphone",
     )
+
+    /** Applis de dessin : leur temps compte pour le calendrier. */
+    private val drawingBrands = setOf(
+        "clipstudio", "ibispaint", "krita", "infinitepainter", "medibang", "sketchbook", "artflow", "hipaint",
+        "artrage", "penup", "tophatchconcepts", "flipaclip", "tayasui", "pixelstudio", "dotpict",
+    )
+    private val drawingWords = setOf("paint", "painter", "painting", "drawing", "draw", "dessin", "dessiner", "sketch")
+
+    fun isDrawing(pkg: String, label: String): Boolean {
+        val names = listOf(normalize(pkg), normalize(label))
+        return names.any { name -> name.replace(Regex("[^a-z0-9]"), "").let { compact -> drawingBrands.any { it in compact } } } ||
+            names.flatMap { it.split(Regex("[^a-z0-9]+")) }.any { it in drawingWords }
+    }
 
     private fun normalize(text: String) =
         Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
@@ -106,7 +117,10 @@ object ProductivityFilter {
         val compact = names.map { it.replace(Regex("[^a-z0-9]"), "") }
         if (brands.any { brand -> compact.any { brand in it } }) return true
         // Une appli de dessin peut se déclarer « image » : les mots utiles priment alors.
-        if (category in distractingCategories && category != ApplicationInfo.CATEGORY_IMAGE) return false
+        if (category in distractingCategories && category != ApplicationInfo.CATEGORY_IMAGE) {
+            return drawingBrands.any { brand -> compact.any { brand in it } }
+        }
+        if (isDrawing(pkg, label)) return true
         if (category == ApplicationInfo.CATEGORY_PRODUCTIVITY) return true
         return names.flatMap { it.split(Regex("[^a-z0-9]+")) }.any { it in usefulWords }
     }

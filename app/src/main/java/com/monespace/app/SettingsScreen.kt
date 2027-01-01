@@ -24,6 +24,22 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Réglages, accessibles seulement hors d'une séance de blocage. */
+/** Choix de l'appli ouverte par « Dessiner ». */
+@Composable
+fun DrawingAppSection(apps: List<AppInfo>, current: DrawingApp, onChoose: (String) -> Unit) {
+    Text("Mon appli de dessin", style = MaterialTheme.typography.titleLarge)
+    Text("C'est elle que « Dessiner » ouvre. Le temps passé dans les autres applis de dessin compte aussi, si tu les ouvres depuis Kansei.")
+    val known = DrawingApp.among(apps)
+    if (known.isEmpty()) DrawingApp().hint?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    known.forEach { app ->
+        val selected = app.pkg == current.pkg
+        RadioChoice(app.label, if (selected && !current.ready) "Pas encore autorisée : touche-la pour l'autoriser" else "Installée sur la tablette", selected) {
+            onChoose(app.pkg)
+        }
+    }
+    HorizontalDivider()
+}
+
 @Composable
 fun SettingsScreen(
     lastBackup: LocalDate?,
@@ -31,6 +47,7 @@ fun SettingsScreen(
     onRestored: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    top: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Pas celui de l'écran : si une séance démarre pendant une restauration, l'accueil doit quand même être relancé.
@@ -77,6 +94,7 @@ fun SettingsScreen(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            top()
             AiSection()
             HorizontalDivider()
             Text("Mes données", style = MaterialTheme.typography.titleLarge)

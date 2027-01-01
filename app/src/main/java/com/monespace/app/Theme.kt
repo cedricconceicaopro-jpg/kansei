@@ -112,7 +112,7 @@ fun Modifier.panel(): Modifier =
 
 /**
  * Le cercle de l'icône, tracé au pinceau. Il avance avec les minutes dessinées et ne se
- * referme que lorsque le jour est réussi, photo comprise.
+ * referme que lorsque le jour est réussi.
  */
 @Composable
 fun DayCircle(seconds: Long, complete: Boolean, modifier: Modifier = Modifier) {

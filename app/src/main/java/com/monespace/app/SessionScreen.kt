@@ -139,7 +139,7 @@ fun SessionScreen(
     attempt: Attempt,
     heading: String,
     backLabel: String,
-    clipStudio: ClipStudio,
+    drawing: DrawingApp,
     onToggle: (Int) -> Unit,
     onDraw: () -> Unit,
     onFinish: () -> Unit,
@@ -178,12 +178,7 @@ fun SessionScreen(
             }
             Text("C'est fini quand : ${exercise.doneWhen}", style = MaterialTheme.typography.titleMedium)
             if (attempt.seconds > 0) Text("Temps passé à dessiner : ${duration(attempt.seconds)}")
-            when (clipStudio) {
-                ClipStudio.MISSING -> Text("Clip Studio Paint n'est pas installé sur la tablette.")
-                ClipStudio.NOT_ALLOWED ->
-                    Text("Coche Clip Studio Paint dans « Choisir les applis » pour l'ouvrir d'ici.")
-                ClipStudio.READY -> Unit
-            }
+            drawing.hint?.let { Text(it) }
             if (side != null && !wide) side(Modifier.fillMaxWidth().height(360.dp))
         }
     }
@@ -203,7 +198,7 @@ fun SessionScreen(
         ) {
             if (onFinished != null) TextButton(onClick = onFinished) { Text("Déjà faits") }
             OutlinedButton(onClick = onFinish, enabled = attempt.canFinish) { Text("J'ai fini") }
-            Button(onClick = onDraw, enabled = clipStudio == ClipStudio.READY) { Text("Dessiner") }
+            Button(onClick = onDraw, enabled = drawing.ready) { Text("Dessiner") }
         }
     }
 }
@@ -248,8 +243,6 @@ fun FinishedScreen(
         }
     }
 }
-
-enum class ClipStudio { MISSING, NOT_ALLOWED, READY }
 
 fun duration(seconds: Long): String {
     val minutes = seconds / 60

@@ -40,9 +40,9 @@ fun shortTime(seconds: Int) = if (seconds < 60) "$seconds s" else "${seconds / 6
 @Composable
 fun GestureScreen(
     images: List<Reference>,
-    clipStudio: ClipStudio,
+    drawing: DrawingApp,
     onImages: () -> Unit,
-    onStart: (GestureSeries, clip: Boolean) -> Unit,
+    onStart: (GestureSeries, onTablet: Boolean) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -86,11 +86,7 @@ fun GestureScreen(
                     Text("3. Les bras et les jambes, en traits simples")
                     Text("4. Les volumes, s'il reste du temps")
                 }
-                when (clipStudio) {
-                    ClipStudio.MISSING -> Text("Clip Studio Paint n'est pas installé sur la tablette.")
-                    ClipStudio.NOT_ALLOWED -> Text("Coche Clip Studio Paint dans « Choisir les applis » pour l'ouvrir d'ici.")
-                    ClipStudio.READY -> Unit
-                }
+                drawing.hint?.let { Text(it) }
             }
             if (wide) {
                 val shot = remember { Shot.series(System.nanoTime(), 1)[0] }
@@ -104,8 +100,8 @@ fun GestureScreen(
         ) {
             Text("Série de ${duration(count * seconds.toLong())}", Modifier.weight(1f))
             OutlinedButton(onClick = { onStart(series, false) }) { Text("Sur papier") }
-            Button(onClick = { onStart(series, true) }, enabled = clipStudio == ClipStudio.READY) {
-                Text("Dans Clip Studio")
+            Button(onClick = { onStart(series, true) }, enabled = drawing.ready) {
+                Text("Sur tablette")
             }
         }
     }

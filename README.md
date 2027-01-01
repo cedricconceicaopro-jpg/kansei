@@ -16,9 +16,9 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 
 ## Ce que fait l'appli
 
-- **Blocage programmé.** Choisis les jours et les heures : la tablette se bloque et se débloque toute seule. Sans séance programmée, rien n'est bloqué. Hors séance, le bouton Accueil ouvre ton accueil habituel, et Kansei s'ouvre avec son icône. Pendant une séance, il remplace l'écran d'accueil et te ramène à ton travail si tu ouvres une appli non autorisée. Seules les applis de création, d'apprentissage et de productivité peuvent être autorisées.
+- **Blocage programmé.** Choisis des jours de la semaine ou une date dans le calendrier, puis les heures : la tablette se bloque et se débloque toute seule. Sans séance programmée, rien n'est bloqué. Hors séance, le bouton Accueil ouvre ton accueil habituel, et Kansei s'ouvre avec son icône. Pendant une séance, il remplace l'écran d'accueil et te ramène à ton travail si tu ouvres une appli non autorisée. Seules les applis de création, d'apprentissage et de productivité peuvent être autorisées.
 - **Échauffement.** Environ 8 minutes de traits, d'ovales et de cubes, différents chaque jour.
-- **Poses rapides.** Des séries de 30 secondes à 5 minutes pour le dessin de gestes, avec un mannequin en volumes ou tes propres images, sur papier ou dans une petite fenêtre au-dessus de Clip Studio.
+- **Poses rapides.** Des séries de 30 secondes à 5 minutes pour le dessin de gestes, avec un mannequin en volumes ou tes propres images, sur papier ou dans une petite fenêtre au-dessus de ton appli de dessin.
 - **Observation et construction.** 10 étapes pour simplifier un objet ou un corps en volumes, avec tes images de référence et des leçons YouTube en anglais.
 - **Mes cours.** Colle un passage de leçon ou tes notes : l'IA en fait, au choix, un résumé en français, un quiz ou un exercice pratique. Le site d'Udemy s'ouvre en version ordinateur, dans une fenêtre qui refuse tout autre site.
 - **Mémoire.** Pose une question en français sur l'ensemble de tes fiches : la réponse indique la leçon utilisée. Tu peux aussi décrire ton niveau, ton objectif et la façon dont l'IA doit te répondre.
@@ -26,7 +26,7 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 - **Mes mangas.** 9 questions pour construire ton histoire, puis le suivi de chaque page. Un seul manga en cours à la fois.
 - **Assistant.** Une IA (Gemma 4 E4B) pose des questions, critique, travaille les dialogues et corrige les textes, directement sur la tablette.
 - **Claude ou ChatGPT, en option.** Dans les réglages, chacun peut remplacer l'IA locale par un service en ligne, avec sa propre clé API. L'utilisation est facturée par le service choisi, et ses conditions s'appliquent : lis-les avant. Les clés sont chiffrées sur la tablette et ne sont pas dans les sauvegardes.
-- **Mes progrès.** Un calendrier, un journal de dessins et une comparaison avant / après. Un jour passe au vert avec 15 minutes dans Clip Studio Paint et une photo de ton dessin.
+- **Mes progrès.** Un calendrier, un journal de dessins et une comparaison avant / après. Un jour passe au vert avec 15 minutes de dessin.
 
 ## Ce qu'il te faut
 
@@ -34,7 +34,7 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 |---|---|
 | Android | 8.0 ou plus, processeur ARM 64 bits |
 | Appareil | Une tablette de préférence |
-| Clip Studio Paint | À installer séparément, nécessaire pour compter le temps de dessin |
+| Appli de dessin | À installer séparément, nécessaire pour compter le temps de dessin : Clip Studio Paint, ibis Paint, Krita, Infinite Painter, MediBang Paint, Sketchbook... |
 | Assistant (facultatif) | Un appareil puissant, 12 Go de mémoire conseillés, 5 Go libres et le Wi-Fi pour télécharger 3,7 Go |
 
 ## Installation
@@ -44,7 +44,7 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 3. Ouvre Kansei et suis les deux étapes affichées :
    - choisir Kansei comme **écran d'accueil** ;
    - activer **Kansei – Blocage** dans les réglages d'**accessibilité**.
-4. Touche **Choisir les applis** et coche Clip Studio Paint et tes autres outils.
+4. Touche **Choisir les applis** et coche ton appli de dessin et tes autres outils.
 5. Touche **Programmer le blocage**, puis **Ajouter une séance**.
 
 **Android refuse l'accessibilité ?** Va dans Paramètres > Applications > Kansei > ⋮ > *Autoriser les paramètres restreints*, puis recommence. Le chemin varie selon la marque.
@@ -55,7 +55,8 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 
 - **Kansei bloque vraiment tes autres applis, jusqu'à l'heure de fin.** Pendant une séance, le programme ne peut pas être modifié. Aucun bouton n'arrête la séance : commence par un essai de 10 minutes. En cas de bug, redémarre l'appareil en mode sans échec : les applis installées, dont Kansei, y sont coupées.
 - **Ne désinstalle pas l'appli sans réfléchir.** Tes dessins, tes histoires et ta progression sont seulement sur l'appareil, et la désinstallation les efface. Fais d'abord une sauvegarde dans les réglages de Kansei et garde le fichier ailleurs.
-- **Ouvre Clip Studio depuis Kansei**, sinon le temps de dessin n'est pas compté.
+- **Plusieurs applis de dessin ?** Choisis celle que « Dessiner » ouvre dans les **Réglages** de Kansei.
+- **Ouvre ton appli de dessin depuis Kansei**, sinon le temps de dessin n'est pas compté.
 - **Respecte les droits des cours.** Garde pour toi les textes copiés et vérifie les conditions du site.
 - **L'IA peut se tromper.** Relis ses corrections et ses conseils.
 

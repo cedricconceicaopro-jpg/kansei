@@ -85,6 +85,7 @@ private fun Space() {
     var next by remember { mutableStateOf(schedule.next(LocalDateTime.now())) }
     val blocking = session != null
     var allowed by remember { mutableStateOf(store.allowed) }
+    var drawingApp by remember { mutableStateOf(store.drawingApp) }
     var isHome by remember { mutableStateOf(Apps.isDefaultHome(context)) }
     var serviceOn by remember { mutableStateOf(Apps.isServiceEnabled(context)) }
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -188,19 +189,14 @@ private fun Space() {
         store.warmup = value
     }
 
-    val clip = apps.firstOrNull { "clipstudiopaint" in it.pkg }
-    val clipState = when {
-        clip == null -> ClipStudio.MISSING
-        clip.pkg !in allowed -> ClipStudio.NOT_ALLOWED
-        else -> ClipStudio.READY
-    }
+    val drawing = DrawingApp.find(apps, drawingApp, allowed)
 
-    fun draw(target: DrawingFor, exercise: String? = null) {
-        clip?.let {
+    fun draw(target: DrawingFor, exercise: String? = null, pkg: String? = drawing.pkg) {
+        pkg?.let {
             store.drawingFor = target
             store.drawingExercise = exercise
             store.drawingSince = System.currentTimeMillis()
-            Apps.launch(context, it.pkg)
+            Apps.launch(context, it)
         }
     }
 
@@ -247,7 +243,7 @@ private fun Space() {
                 warmup.attempt,
                 heading = "Échauffement",
                 backLabel = "Accueil",
-                clipStudio = clipState,
+                drawing = drawing,
                 onToggle = { saveWarmup(warmup.copy(attempt = warmup.attempt.toggle(it))) },
                 onDraw = { draw(DrawingFor.WARMUP) },
                 onFinish = {
@@ -270,6 +266,15 @@ private fun Space() {
                 },
                 onBack = { screen = Screen.HOME },
                 modifier = Modifier.weight(1f),
+                top = {
+                    DrawingAppSection(apps, drawing) {
+                        drawingApp = it
+                        store.drawingApp = it
+                        // La choisir, c'est aussi l'autoriser pendant les séances.
+                        allowed = allowed + it
+                        store.allowed = allowed
+                    }
+                },
             )
             return@Column
         }
@@ -291,10 +296,10 @@ private fun Space() {
         }
         if (screen == Screen.GESTURE) {
             GestureScreen(
-                references.of(RefKind.CORPS), clipState,
+                references.of(RefKind.CORPS), drawing,
                 onImages = { openImages(RefKind.CORPS) },
-                onStart = { series, inClip ->
-                    if (inClip && FloatingReferenceActivity.supported(context)) {
+                onStart = { series, onTablet ->
+                    if (onTablet && FloatingReferenceActivity.supported(context)) {
                         pending = { draw(DrawingFor.GESTURE) }
                         GestureActivity.open(context, series, floating = true)
                     } else {
@@ -356,7 +361,7 @@ private fun Space() {
                 attempt,
                 heading = "${part.label}, étape ${progress.countDone(part) + 1} sur ${part.exercises.size}",
                 backLabel = "Accueil",
-                clipStudio = clipState,
+                drawing = drawing,
                 onToggle = { save(progress.update(attempt.toggle(it))) },
                 onDraw = { drawWith(reference, DrawingFor.SESSION, attempt.exercise.id) },
                 onFinish = {
@@ -378,7 +383,7 @@ private fun Space() {
                 again,
                 heading = "Exercice à refaire",
                 backLabel = "Exercices finis",
-                clipStudio = clipState,
+                drawing = drawing,
                 onToggle = { saveRedo(again.toggle(it)) },
                 onDraw = { drawWith(reference, DrawingFor.REDO) },
                 onFinish = {
@@ -416,7 +421,7 @@ private fun Space() {
                     library = it
                     store.library = it
                 },
-                canDraw = clipState == ClipStudio.READY,
+                canDraw = drawing.ready,
                 onDraw = { draw(DrawingFor.MANGA) },
                 onAssistant = { manga, draft ->
                     shareRework()
@@ -537,7 +542,8 @@ private fun Space() {
             }
         } else {
             AppGrid(visible, Modifier.weight(1f)) {
-                if (it.pkg == clip?.pkg) draw(DrawingFor.FREE) else Apps.launch(context, it.pkg)
+                // Toutes les applis de dessin comptent, pas seulement celle choisie.
+                if (ProductivityFilter.isDrawing(it.pkg, it.label)) draw(DrawingFor.FREE, pkg = it.pkg) else Apps.launch(context, it.pkg)
             }
         }
 

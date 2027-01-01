@@ -182,6 +182,36 @@ class BlockingTest {
         }
     }
 
+    @Test fun `une seance se programme a une date choisie dans le calendrier`() {
+        setUpTablet()
+        val day = java.time.YearMonth.now().plusMonths(1).atDay(15)
+        val label = day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.FRENCH))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            rule.onNodeWithText("Programmer le blocage").performClick()
+            rule.onNodeWithText("Ajouter une séance").performClick()
+            rule.onNodeWithContentDescription("Mois précédent").assertIsNotEnabled()
+            // Une répétition choisie d'abord est remplacée par la date.
+            rule.onNodeWithText("Lun").performClick()
+            rule.onNodeWithContentDescription("Mois suivant").performClick()
+            rule.onNodeWithContentDescription(label, substring = true).performScrollTo().performClick()
+            rule.onNodeWithContentDescription("$label, séance prévue").assertExists()
+            rule.waitForIdle()
+            scenario.onActivity { it.shot("seance_date") }
+            rule.onNodeWithText("Enregistrer").performClick()
+            val saved = Store(app).schedule.slots.single()
+            assertEquals(day, saved.date)
+            assertTrue(saved.days.isEmpty())
+            assertEquals(day.atTime(saved.start), Store(app).schedule.next(LocalDateTime.now())?.start)
+            assertNotNull(Store(app).session(day.atTime(saved.start)))
+            assertNull(Store(app).session(day.minusDays(1).atTime(saved.start)))
+            // Modifier la séance garde sa date.
+            rule.onNodeWithText("Modifier").performClick()
+            rule.onNodeWithContentDescription("$label, séance prévue").assertExists()
+            rule.onNodeWithText("Enregistrer").performClick()
+            assertEquals(saved, Store(app).schedule.slots.single())
+        }
+    }
+
     @Test fun `pendant une seance le programme est verrouille, sauf bouton de test`() {
         setUpTablet()
         val slot = slotNow()
@@ -214,7 +244,7 @@ class BlockingTest {
             rule.onNodeWithText("Série de 5 min").assertExists()
             rule.waitForIdle()
             scenario.onActivity { it.shot("poses_choix") }
-            rule.onNodeWithText("Dans Clip Studio").performClick()
+            rule.onNodeWithText("Sur tablette").performClick()
             rule.waitForIdle()
             assertEquals(GestureActivity::class.java.name, started())
             scenario.moveToState(Lifecycle.State.STARTED)

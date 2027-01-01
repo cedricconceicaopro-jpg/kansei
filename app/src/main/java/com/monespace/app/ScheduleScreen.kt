@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -18,6 +19,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
@@ -138,43 +140,79 @@ private fun ColumnScope.SlotEditor(
     // Quelle heure est en train d'être choisie : vrai pour le début.
     var picking by remember { mutableStateOf<Boolean?>(null) }
     val now = LocalDateTime.now()
-    // Une heure déjà passée aujourd'hui veut dire demain.
-    val date = now.toLocalDate().plusDays(if (start >= now.toLocalTime().truncatedTo(ChronoUnit.MINUTES)) 0 else 1)
+    val today = now.toLocalDate()
+    // Date touchée dans le calendrier. Sinon aujourd'hui, ou demain si l'heure est déjà passée.
+    var picked by remember { mutableStateOf(slot.date) }
+    val date = picked ?: today.plusDays(if (start >= now.toLocalTime().truncatedTo(ChronoUnit.MINUTES)) 0 else 1)
+    var month by remember { mutableStateOf(YearMonth.from(date)) }
     val result = Slot(slot.id, start, end, days, if (days.isEmpty()) date else null)
+    val over = result.valid && Schedule(listOf(result)).clean(now).slots.isEmpty()
 
+    val choices = @Composable { m: Modifier ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                HourButton("Début", start) { picking = true }
+                HourButton("Fin", end) { picking = false }
+            }
+            Text("Répéter chaque semaine", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DayOfWeek.entries.forEach { day ->
+                    FilterChip(
+                        day in days,
+                        onClick = {
+                            days = if (day in days) days - day else days + day
+                            picked = null
+                        },
+                        label = { Text(day.short()) },
+                    )
+                }
+            }
+            Text(result.whenText(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            if (!result.valid) {
+                Text(
+                    "Une séance dure entre 1 minute et ${Slot.MAX_MINUTES / 60} heures.",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else if (over) {
+                Text("Cette heure est déjà passée. Choisis un autre jour ou une autre heure.", color = MaterialTheme.colorScheme.error)
+            } else {
+                val tomorrow = if (end <= start) ", et finit le lendemain" else ""
+                Text("La séance dure ${duration(result.minutes * 60L)}$tomorrow.")
+                if (Schedule(listOf(result)).active(now) != null) {
+                    Text("Le blocage commencera dès l'enregistrement.", color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+        }
+    }
+    val calendar = @Composable { m: Modifier ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Ou une seule fois, à la date de ton choix", style = MaterialTheme.typography.titleMedium)
+            val first = YearMonth.from(today)
+            MonthGrid(month, first..first.plusMonths(11), { month = it }) { day, inMonth ->
+                val planned = day >= today && if (days.isEmpty()) day == date else day.dayOfWeek in days
+                DayCell(day, inMonth, planned, planned && days.isEmpty(), day >= today, today, "séance prévue") {
+                    days = emptySet()
+                    picked = day
+                    if (!inMonth) month = YearMonth.from(day)
+                }
+            }
+        }
+    }
     Heading(if (known) "Modifier la séance" else "Nouvelle séance", "Annuler", onBack)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            HourButton("Début", start) { picking = true }
-            HourButton("Fin", end) { picking = false }
-        }
-        Text("Répéter chaque semaine", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DayOfWeek.entries.forEach { day ->
-                FilterChip(
-                    day in days,
-                    onClick = { days = if (day in days) days - day else days + day },
-                    label = { Text(day.short()) },
-                )
+        if (LocalConfiguration.current.screenWidthDp >= 840) {
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                choices(Modifier.weight(1f))
+                calendar(Modifier.width(380.dp))
             }
-        }
-        if (days.isEmpty()) Text("Aucun jour choisi : la séance aura lieu une seule fois, ${dayName(date, now.toLocalDate())}.")
-        if (!result.valid) {
-            Text(
-                "Une séance dure entre 1 minute et ${Slot.MAX_MINUTES / 60} heures.",
-                color = MaterialTheme.colorScheme.error,
-            )
         } else {
-            val tomorrow = if (end <= start) ", et finit le lendemain" else ""
-            Text("La séance dure ${duration(result.minutes * 60L)}$tomorrow.")
-            if (Schedule(listOf(result)).active(now) != null) {
-                Text("Le blocage commencera dès l'enregistrement.", color = MaterialTheme.colorScheme.tertiary)
-            }
+            choices(Modifier)
+            calendar(Modifier)
         }
     }
     Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (known) TextButton(onClick = onDelete) { Text("Supprimer") }
-        Button(onClick = { onSave(result) }, enabled = result.valid) { Text("Enregistrer") }
+        Button(onClick = { onSave(result) }, enabled = result.valid && !over) { Text("Enregistrer") }
     }
     picking?.let { first ->
         HourDialog(if (first) "Début" else "Fin", if (first) start else end, onDismiss = { picking = null }) {

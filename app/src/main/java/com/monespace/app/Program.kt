@@ -158,7 +158,7 @@ data class Attempt(
 
     fun toggle(step: Int) = copy(checked = if (step in checked) checked - step else checked + step)
 
-    /** Ajoute un passage dans Clip Studio, plafonné si la tablette est restée ouverte. */
+    /** Ajoute un passage dans une appli de dessin, plafonné si la tablette est restée ouverte. */
     fun addDrawing(startMs: Long, endMs: Long) =
         copy(seconds = seconds + runSeconds(startMs, endMs))
 

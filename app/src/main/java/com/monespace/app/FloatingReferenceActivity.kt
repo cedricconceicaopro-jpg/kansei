@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 
 /**
- * Garde l'image de référence dans une petite fenêtre au-dessus de Clip Studio.
- * Dès qu'elle est réduite, l'accueil revient dessous et ouvre Clip Studio.
+ * Garde l'image de référence dans une petite fenêtre au-dessus de l'appli de dessin.
+ * Dès qu'elle est réduite, l'accueil revient dessous et ouvre l'appli de dessin.
  */
 class FloatingReferenceActivity : ComponentActivity() {
     private var asked = false

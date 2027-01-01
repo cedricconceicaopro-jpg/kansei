@@ -1,5 +1,10 @@
 package com.monespace.app
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
+import java.time.YearMonth
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -33,30 +38,24 @@ class JournalTest {
         return Uri.fromFile(file)
     }
 
-    @Test fun `un jour est vert avec 15 minutes et une photo, dans n'importe quel ordre`() {
-        val photo = Drawing("a", today, "A")
-        assertTrue(Journal().addTime(today, 2000).complete.isEmpty())
-        assertTrue(Journal().add(photo).addTime(today, 899).complete.isEmpty())
-        assertTrue(Journal().add(photo.copy(date = today.minusDays(1))).addTime(today, 900).complete.isEmpty())
-        assertEquals(setOf(today), Journal().add(photo).addTime(today, 600).addTime(today, 300).complete)
-        val j = Journal().addTime(today, 900).add(photo)
+    @Test fun `un jour est vert avec 15 minutes de dessin, sans photo`() {
+        assertTrue(Journal().addTime(today, 899).complete.isEmpty())
+        assertTrue(Journal().add(Drawing("a", today, "A")).complete.isEmpty())
+        val j = Journal().addTime(today, 600).addTime(today, 300)
         assertEquals(setOf(today), j.complete)
-        // Un jour gagné reste gagné.
-        assertEquals(setOf(today), j.delete("a").complete)
-        assertEquals(j.delete("a"), Journal.fromJson(j.delete("a").toJson()))
+        assertEquals("Jour réussi, 15 min de dessin", dayStatus(j, today))
+        assertEquals("10 min de dessin sur 15", dayStatus(Journal().addTime(today, 600), today))
+        assertEquals(j, Journal.fromJson(j.toJson()))
     }
 
-    @Test fun `apres minuit, la photo termine la seance de la veille`() {
-        val yesterday = today.minusDays(1)
-        val night = today.atTime(0, 20)
-        assertEquals(yesterday, Journal().addTime(yesterday, 1200).dayForPhoto(night))
-        assertEquals(today, Journal().addTime(yesterday, 1200).dayForPhoto(today.atTime(9, 0)))
-        assertEquals(today, Journal().addTime(yesterday, 300).dayForPhoto(night))
+    @Test fun `un ancien jour de 15 minutes sans photo devient vert`() {
+        val old = """{"drawings":[],"days":{"2026-12-30":900,"2026-12-31":899},"complete":[]}"""
+        assertEquals(setOf(LocalDate.of(2026, 12, 30)), Journal.fromJson(old).complete)
     }
 
     @Test fun `le journal de la version 0,8 est relu`() {
         val old = """{"drawings":[{"id":"a","date":"2026-12-30","title":"A","rework":"","solved":false}],
-            "days":{"2026-12-30":1000,"2026-12-29":5000}}"""
+            "days":{"2026-12-30":1000,"2026-12-29":800}}"""
         assertEquals(setOf(LocalDate.of(2026, 12, 30)), Journal.fromJson(old).complete)
     }
 
@@ -79,6 +78,30 @@ class JournalTest {
     @Test fun `un fichier qui n'est pas une image est refuse`() {
         val file = File(app.cacheDir, "faux.png").apply { writeText("texte") }
         assertTrue(runCatching { DrawingFiles(app).import(Uri.fromFile(file), "b") }.isFailure)
+    }
+
+    @Test fun `au nouvel an, les jours reussis de decembre restent visibles`() {
+        val newYear = LocalDate.of(2027, 1, 1)
+        val done = setOf(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 31))
+        var month by mutableStateOf(YearMonth.from(newYear))
+        var day by mutableStateOf(newYear)
+        // Relu depuis l'enregistrement, comme au démarrage de l'appli.
+        val journal = Journal.fromJson(Journal(complete = done).toJson())
+        rule.setContent {
+            SpaceTheme { Surface { Calendar(journal, newYear, month, day, { month = it }, { day = it }, Modifier.width(380.dp)) } }
+        }
+        rule.onNodeWithText("Janvier 2027").assertExists()
+        rule.onNodeWithText("Jours réussis : 0 ce mois-ci, 3 en tout").assertExists()
+        rule.onNodeWithContentDescription("30 décembre 2026, réussi").assertExists()
+        rule.waitForIdle()
+        rule.activity.shot("nouvel_an")
+        rule.onNodeWithContentDescription("31 décembre 2026, réussi").performClick()
+        rule.onNodeWithText("Décembre 2026").assertExists()
+        rule.onNodeWithContentDescription("10 décembre 2026, réussi").assertExists()
+        rule.onNodeWithText("Jours réussis : 3 ce mois-ci, 3 en tout").assertExists()
+        assertEquals(LocalDate.of(2026, 12, 31), day)
+        rule.onNodeWithContentDescription("Mois suivant").performClick()
+        rule.onNodeWithText("Janvier 2027").assertExists()
     }
 
     @Test fun `noter un point, le regler et comparer`() {

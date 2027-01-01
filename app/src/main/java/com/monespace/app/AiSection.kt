@@ -36,12 +36,12 @@ fun AiSection() {
     }
 
     Text("Intelligence artificielle", style = MaterialTheme.typography.titleLarge)
-    Choice("IA locale", "Gemma, sur la tablette. Gratuite, sans Internet, et tes textes n'en sortent pas.", shown == null, !checking) {
+    RadioChoice("IA locale", "Gemma, sur la tablette. Gratuite, sans Internet, et tes textes n'en sortent pas.", shown == null, !checking) {
         shown = null
         change(choice.copy(provider = null))
     }
     AiProvider.entries.forEach {
-        Choice(it.label, it.summary, shown == it, !checking) {
+        RadioChoice(it.label, it.summary, shown == it, !checking) {
             shown = it
             key = ""
             error = null
@@ -61,7 +61,7 @@ fun AiSection() {
         Text("La clé API se crée sur ${provider.site}. Si tu ajoutes une carte, fixe-y une limite de dépenses.")
         Text("Modèle", style = MaterialTheme.typography.titleMedium)
         provider.models.forEach { model ->
-            Choice(model.label, model.hint, choice.model(provider) == model, !checking) { change(choice.withModel(provider, model)) }
+            RadioChoice(model.label, model.hint, choice.model(provider) == model, !checking) { change(choice.withModel(provider, model)) }
         }
         if (lockedKey == null) {
             OutlinedTextField(
@@ -112,7 +112,7 @@ fun AiSection() {
 }
 
 @Composable
-private fun Choice(title: String, detail: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun RadioChoice(title: String, detail: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().selectable(selected, enabled, Role.RadioButton, onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

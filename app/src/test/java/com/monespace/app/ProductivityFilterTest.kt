@@ -40,6 +40,21 @@ class ProductivityFilterTest {
         assertTrue(shown("x.y", label = "Infinite Painter"))
     }
 
+    @Test fun `reconnait les applis de dessin, et elles seules`() {
+        val drawing = mapOf(
+            "jp.co.celsys.clipstudiopaint.googleplay" to "CLIP STUDIO PAINT", "jp.ne.ibis.ibispaintx.app" to "ibis Paint X",
+            "org.krita" to "Krita", "com.brakefield.painter" to "Infinite Painter", "com.medibang.android.paint.tablet" to "MediBang Paint",
+            "com.adsk.sketchbook" to "Sketchbook", "com.tophatch.concepts" to "Concepts", "com.aige.hipaint" to "HiPaint",
+        )
+        drawing.forEach { (pkg, label) ->
+            assertTrue(pkg, ProductivityFilter.isDrawing(pkg, label))
+            assertTrue(pkg, shown(pkg, ApplicationInfo.CATEGORY_IMAGE, label = label))
+        }
+        listOf("com.pinterest" to "Pinterest", "com.udemy.android" to "Udemy", "com.google.android.keep" to "Keep").forEach { (pkg, label) ->
+            assertFalse(pkg, ProductivityFilter.isDrawing(pkg, label))
+        }
+    }
+
     @Test fun `un mot utile ne suffit pas pour un jeu, une video ou un navigateur`() {
         assertFalse(shown("x.y", ApplicationInfo.CATEGORY_GAME, label = "Paint Battle"))
         assertFalse(shown("x.y", ApplicationInfo.CATEGORY_VIDEO, label = "Learn TV"))

@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -40,7 +41,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -73,7 +73,7 @@ fun ProgressSection(
             // Une image illisible ou trop lourde ne doit pas faire planter l'écran d'accueil.
             val result = withContext(Dispatchers.IO) { runCatching { files.import(uri, id) } }
             if (result.isSuccess) {
-                val day = latest.dayForPhoto(LocalDateTime.now())
+                val day = LocalDate.now()
                 error = null
                 onChange(latest.add(Drawing(id, day, "Dessin du ${day.format(shortDate)}")))
                 openId = id
@@ -155,12 +155,8 @@ private fun Overview(
 
 /** Ce qu'il manque pour que le jour passe au vert. */
 fun dayStatus(journal: Journal, day: LocalDate): String {
-    val minutes = "${journal.seconds(day) / 60} min sur ${Journal.GOAL_SECONDS / 60}"
-    return when {
-        day in journal.complete -> "Jour réussi, ${duration(journal.seconds(day))} de dessin"
-        journal.drawingsOn(day).isEmpty() -> "$minutes, photo à ajouter"
-        else -> "$minutes, photo ajoutée"
-    }
+    return if (day in journal.complete) "Jour réussi, ${duration(journal.seconds(day))} de dessin"
+    else "${journal.seconds(day) / 60} min de dessin sur ${Journal.GOAL_SECONDS / 60}"
 }
 
 /** Seules les vignettes visibles sont chargées, même avec des centaines de dessins. */
@@ -215,7 +211,7 @@ private fun LazyGridScope.details(
         items(others, key = { it.id }) { Thumbnail(it, files, onOpen) }
     } else if (journal.drawings.isEmpty()) {
         wide("vide") {
-            Text("Exporte un dessin depuis Clip Studio, puis ajoute-le ici. Garde aussi les ratés : ils montreront le chemin parcouru.")
+            Text("Exporte un dessin depuis ton appli de dessin, puis ajoute-le ici. Garde aussi les ratés : ils montreront le chemin parcouru.")
         }
     }
 }
@@ -235,9 +231,87 @@ private fun Thumbnail(drawing: Drawing, files: DrawingFiles, onOpen: (Drawing) -
 private fun Label(text: String) =
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
-/** Un mois entier, du lundi au dimanche. Un jour réussi est vert. */
+/**
+ * Un mois entier, du lundi au dimanche.
+ * Les semaines sont complétées par les mois voisins : le 1er du mois, la semaine passée reste visible.
+ */
 @Composable
-private fun Calendar(
+internal fun MonthGrid(
+    month: YearMonth,
+    range: ClosedRange<YearMonth>,
+    onMonth: (YearMonth) -> Unit,
+    day: @Composable RowScope.(date: LocalDate, inMonth: Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = { onMonth(month.minusMonths(1)) },
+            enabled = month > range.start,
+        ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mois précédent") }
+        Text(
+            month.format(monthName).replaceFirstChar { it.uppercase() },
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        IconButton(
+            onClick = { onMonth(month.plusMonths(1)) },
+            enabled = month < range.endInclusive,
+        ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Mois suivant") }
+    }
+    Row {
+        listOf("lun", "mar", "mer", "jeu", "ven", "sam", "dim").forEach {
+            Text(it, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+    val first = month.atDay(1)
+    val before = first.dayOfWeek.value - 1
+    repeat((before + month.lengthOfMonth() + 6) / 7) { week ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(7) { column ->
+                val date = first.plusDays(week * 7L + column - before)
+                day(date, YearMonth.from(date) == month)
+            }
+        }
+    }
+}
+
+/** Case d'un jour : verte si [marked], grisée si on ne peut pas la toucher. */
+@Composable
+internal fun RowScope.DayCell(
+    date: LocalDate,
+    inMonth: Boolean,
+    marked: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    today: LocalDate,
+    markedText: String,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val background = when {
+        marked -> colors.primary
+        enabled -> colors.surfaceVariant
+        else -> colors.surfaceVariant.copy(alpha = 0.35f)
+    }
+    Box(
+        Modifier.weight(1f).height(44.dp).alpha(if (inMonth) 1f else 0.5f)
+            .clip(MaterialTheme.shapes.small).background(background)
+            .then(if (selected) Modifier.border(2.dp, colors.onSurface, MaterialTheme.shapes.small) else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = date.format(shortDate) + if (marked) ", $markedText" else "" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "${date.dayOfMonth}",
+            color = if (marked) colors.onPrimary else if (enabled) colors.onSurface else colors.outline,
+            fontWeight = if (date == today) FontWeight.Bold else null,
+        )
+    }
+}
+
+/** Les jours réussis sont verts. */
+@Composable
+internal fun Calendar(
     journal: Journal,
     today: LocalDate,
     month: YearMonth,
@@ -248,70 +322,18 @@ private fun Calendar(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = { onMonth(month.minusMonths(1)) },
-            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mois précédent") }
-            Text(
-                month.format(monthName).replaceFirstChar { it.uppercase() },
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-            )
-            IconButton(
-                onClick = { onMonth(month.plusMonths(1)) },
-                enabled = month < YearMonth.from(today),
-            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Mois suivant") }
-        }
-        Row {
-            listOf("lun", "mar", "mer", "jeu", "ven", "sam", "dim").forEach {
-                Text(it, Modifier.weight(1f), color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
-        }
-        val before = month.atDay(1).dayOfWeek.value - 1
-        val weeks = (before + month.lengthOfMonth() + 6) / 7
-        repeat(weeks) { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(7) { column ->
-                    val number = week * 7 + column - before + 1
-                    if (number !in 1..month.lengthOfMonth()) {
-                        Spacer(Modifier.weight(1f))
-                        return@repeat
-                    }
-                    val date = month.atDay(number)
-                    val done = date in journal.complete
-                    val background = when {
-                        done -> colors.primary
-                        date > today -> colors.surface
-                        else -> colors.surfaceVariant
-                    }
-                    Box(
-                        Modifier.weight(1f).height(44.dp).clip(MaterialTheme.shapes.small).background(background)
-                            .then(
-                                if (date == selected) Modifier.border(2.dp, colors.onSurface, MaterialTheme.shapes.small)
-                                else Modifier,
-                            )
-                            .clickable(enabled = date <= today) { onDay(date) }
-                            .semantics {
-                                contentDescription = date.format(shortDate) + if (done) ", réussi" else ""
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "$number",
-                            color = if (done) colors.onPrimary else if (date > today) colors.outline else colors.onSurface,
-                            fontWeight = if (date == today) FontWeight.Bold else null,
-                        )
-                    }
-                }
+        MonthGrid(month, YearMonth.of(2000, 1)..YearMonth.from(today), onMonth) { date, inMonth ->
+            DayCell(date, inMonth, date in journal.complete, date == selected, date <= today, today, "réussi") {
+                onDay(date)
+                if (!inMonth) onMonth(YearMonth.from(date))
             }
         }
         Text(
-            "Jours réussis ce mois-ci : ${journal.completeIn(month)}",
+            "Jours réussis : ${journal.completeIn(month)} ce mois-ci, ${journal.complete.size} en tout",
             Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.titleMedium,
         )
-        Text("Un jour passe au vert avec 15 min dans Clip Studio et une photo.", color = colors.onSurfaceVariant)
+        Text("Un jour passe au vert avec 15 min dans une appli de dessin ouverte depuis Kansei.", color = colors.onSurfaceVariant)
     }
 }
 

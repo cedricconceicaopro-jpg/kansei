@@ -33,7 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
-/** Fait défiler les poses, en grand ou dans une petite fenêtre au-dessus de Clip Studio. */
+/** Fait défiler les poses, en grand ou dans une petite fenêtre au-dessus de l'appli de dessin. */
 class GestureActivity : ComponentActivity() {
     private var run by mutableStateOf(GestureRun(1, 60))
     private var small by mutableStateOf(false)

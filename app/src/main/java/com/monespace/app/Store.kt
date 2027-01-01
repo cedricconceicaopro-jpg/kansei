@@ -26,6 +26,11 @@ class Store(context: Context) {
         get() = prefs.getStringSet("allowed", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("allowed", value) }
 
+    /** Appli de dessin choisie dans les Réglages. Sans choix, [DrawingApp.find] décide. */
+    var drawingApp: String?
+        get() = prefs.getString("drawing_app", null)
+        set(value) = prefs.edit { putString("drawing_app", value) }
+
     var progress: Progress
         get() {
             val done = prefs.getStringSet("done", emptySet()).orEmpty().toSet()
@@ -101,7 +106,7 @@ class Store(context: Context) {
         get() = prefs.getString("references", null)?.let(References::fromJson) ?: References()
         set(value) = prefs.edit { putString("references", value.toJson()) }
 
-    /** Ce que l'on dessine en ce moment dans Clip Studio. */
+    /** Ce que l'on dessine en ce moment. */
     var drawingFor: DrawingFor
         get() = prefs.getString("drawing_for", null)?.let(DrawingFor::valueOf) ?: DrawingFor.SESSION
         set(value) = prefs.edit { putString("drawing_for", value.name) }
@@ -111,7 +116,7 @@ class Store(context: Context) {
         get() = prefs.getString("drawing_exercise", null)
         set(value) = prefs.edit { putString("drawing_exercise", value) }
 
-    /** Heure de départ vers Clip Studio, 0 si aucun dessin en cours. Survit à l'arrêt de l'appli. */
+    /** Heure de départ vers l'appli de dessin, 0 si aucun dessin en cours. Survit à l'arrêt de l'appli. */
     var drawingSince: Long
         get() = prefs.getLong("drawing_since", 0)
         set(value) = prefs.edit {
@@ -137,5 +142,5 @@ class Store(context: Context) {
     }
 }
 
-/** FREE : Clip Studio ouvert depuis son icône. Les noms sont enregistrés. */
+/** FREE : appli de dessin ouverte depuis son icône. Les noms sont enregistrés. */
 enum class DrawingFor { SESSION, REDO, MANGA, WARMUP, GESTURE, FREE }

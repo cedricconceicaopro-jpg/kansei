@@ -3,7 +3,6 @@ package com.monespace.app
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.YearMonth
 
 /** Un dessin gardé dans le journal. L'image est dans [DrawingFiles], sous le même id. */
@@ -19,13 +18,12 @@ data class Drawing(
 }
 
 /**
- * Un jour est réussi avec [GOAL_SECONDS] de Clip Studio et au moins une photo ajoutée.
- * Il le reste ensuite, même si la photo est supprimée du journal.
+ * Un jour est réussi avec [GOAL_SECONDS] dans une appli de dessin. Les photos sont libres.
  */
 data class Journal(
     /** Du plus ancien au plus récent. */
     val drawings: List<Drawing> = emptyList(),
-    /** Secondes passées dans Clip Studio, par jour. */
+    /** Secondes passées dans une appli de dessin, par jour. */
     val days: Map<LocalDate, Long> = emptyMap(),
     val complete: Set<LocalDate> = emptySet(),
 ) {
@@ -39,22 +37,14 @@ data class Journal(
     fun completeIn(month: YearMonth) = complete.count { YearMonth.from(it) == month }
 
     private fun check(day: LocalDate) =
-        if (enoughTime(day) && drawings.any { it.date == day }) copy(complete = complete + day) else this
+        if (enoughTime(day)) copy(complete = complete + day) else this
 
     fun addTime(day: LocalDate, seconds: Long): Journal =
         if (seconds <= 0) this else copy(days = days + (day to seconds(day) + seconds)).check(day)
 
-    fun add(drawing: Drawing) = copy(drawings = drawings + drawing).check(drawing.date)
+    fun add(drawing: Drawing) = copy(drawings = drawings + drawing)
     fun update(drawing: Drawing) = copy(drawings = drawings.map { if (it.id == drawing.id) drawing else it })
     fun delete(id: String) = copy(drawings = drawings.filter { it.id != id })
-
-    /** Une photo ajoutée juste après minuit termine la séance de la veille, si elle l'attendait. */
-    fun dayForPhoto(now: LocalDateTime): LocalDate {
-        val today = now.toLocalDate()
-        val yesterday = today.minusDays(1)
-        val late = now.hour < 4 && !enoughTime(today) && enoughTime(yesterday) && yesterday !in complete
-        return if (late) yesterday else today
-    }
 
     fun toJson(): String = JSONObject()
         .put(
@@ -77,7 +67,7 @@ data class Journal(
             val root = JSONObject(text)
             val drawings = root.getJSONArray("drawings")
             val days = root.getJSONObject("days")
-            // Absent des journaux de la version 0.8 : les jours réussis sont alors recalculés.
+            // Recalculé plus bas : jusqu'à la 1.9.1, une photo était aussi demandée.
             val complete = root.optJSONArray("complete") ?: JSONArray()
             val journal = Journal(
                 List(drawings.length()) {

@@ -136,7 +136,7 @@ class Chat(
         save(emptyList())
     }
 
-    /** Libère la mémoire pour Clip Studio. L'IA se rechargera à la prochaine demande. */
+    /** Libère la mémoire pour l'appli de dessin. L'IA se rechargera à la prochaine demande. */
     fun release() {
         stop()
         scope.launch { brain.close() }

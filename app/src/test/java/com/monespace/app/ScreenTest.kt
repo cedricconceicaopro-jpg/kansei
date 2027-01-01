@@ -55,7 +55,7 @@ class ScreenTest {
             MaterialTheme(darkColorScheme()) {
                 Surface {
                     SessionScreen(
-                        progress.attempt(part)!!, "Exercice", "Accueil", ClipStudio.READY,
+                        progress.attempt(part)!!, "Exercice", "Accueil", DrawingApp("x", "X", ready = true),
                         onToggle = { progress = progress.update(progress.attempt(part)!!.toggle(it)) }, onDraw = {},
                         onFinish = { progress = progress.finish(part) }, onBack = {},
                         modifier = Modifier.padding(32.dp),
@@ -137,6 +137,55 @@ class MainActivityTest {
             scenario.moveToState(Lifecycle.State.RESUMED)
             rule.onNodeWithText("Temps passé à dessiner : 10 min").assertExists()
             assertEquals(0L, store.drawingSince)
+        }
+    }
+
+    private fun installPainters() = listOf("jp.ne.ibis.ibispaintx.app", "org.krita").forEach {
+        val name = ComponentName(it, "$it.Main")
+        shadowOf(app.packageManager).addActivityIfNotPresent(name)
+        shadowOf(app.packageManager).addIntentFilterForActivity(
+            name, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) },
+        )
+    }
+
+    @Test fun `une autre appli de dessin se choisit dans les reglages`() {
+        setUpTablet()
+        installPainters()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(CLIP, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithContentDescription("Réglages").performClick()
+            rule.onNodeWithText("Mon appli de dessin").assertExists()
+            rule.onNodeWithText("krita", substring = true).performClick()
+            rule.waitForIdle()
+            scenario.onActivity { it.shot("reglages_dessin") }
+            assertEquals("org.krita", Store(app).drawingApp)
+            assertTrue("org.krita" in Store(app).allowed)
+            rule.onNodeWithText("Accueil").performClick()
+            rule.onNodeWithText("Commencer").performClick()
+            rule.onNodeWithText("Dessiner").performClick()
+            rule.waitForIdle()
+            assertEquals("org.krita", shadowOf(app).nextStartedActivity.component?.packageName)
+            // 15 minutes suffisent, sans photo.
+            val store = Store(app)
+            val day = java.time.LocalDateTime.now().minusMinutes(15).toLocalDate()
+            store.drawingSince -= 900_000
+            scenario.moveToState(Lifecycle.State.STARTED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            rule.waitForIdle()
+            assertEquals(setOf(day), store.journal.complete)
+        }
+    }
+
+    @Test fun `sans Clip Studio, une autre appli autorisee suffit et son icone compte`() {
+        setUpTablet()
+        installPainters()
+        Store(app).allowed = setOf("jp.ne.ibis.ibispaintx.app")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("ibispaint", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("ibispaint", substring = true).performClick()
+            rule.waitForIdle()
+            assertEquals("jp.ne.ibis.ibispaintx.app", shadowOf(app).nextStartedActivity.component?.packageName)
+            assertTrue(Store(app).drawingSince > 0)
         }
     }
 
