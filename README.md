@@ -14,11 +14,13 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 
 ![Écran d'accueil de Kansei](docs/accueil.png)
 
+![Modèles 3D des poses rapides](docs/poses.png)
+
 ## Ce que fait l'appli
 
 - **Blocage programmé.** Choisis des jours de la semaine ou une date dans le calendrier, puis les heures : la tablette se bloque et se débloque toute seule. Une notification te prévient 30 minutes avant. Sans séance programmée, rien n'est bloqué. Hors séance, le bouton Accueil ouvre ton accueil habituel, et Kansei s'ouvre avec son icône. Pendant une séance, il remplace l'écran d'accueil et te ramène à ton travail si tu ouvres une appli non autorisée. Seules les applis de création, d'apprentissage et de productivité peuvent être autorisées.
 - **Échauffement.** Environ 8 minutes de traits, d'ovales et de cubes, différents chaque jour. Les étapes se cochent dans un panneau, au-dessus de ton appli de dessin.
-- **Poses rapides.** Des séries de 30 secondes à 5 minutes pour le dessin de gestes, avec un mannequin en volumes ou tes propres images, sur papier ou dans une petite fenêtre au-dessus de ton appli de dessin.
+- **Poses rapides.** Des séries de 30 secondes à 5 minutes pour le dessin de gestes, avec 37 poses en 3D (homme, femme ou mannequin en volumes) ou tes propres images. Tu peux tourner autour du modèle et afficher sa ligne d'action. Sur papier ou dans une petite fenêtre au-dessus de ton appli de dessin.
 - **Observation et construction.** 10 étapes pour simplifier un objet ou un corps en volumes, avec tes images de référence et des leçons YouTube en anglais.
 - **Mes cours.** Colle un passage de leçon ou tes notes : l'IA en fait, au choix, un résumé en français, un quiz ou un exercice pratique. Le site d'Udemy s'ouvre en version ordinateur, dans une fenêtre qui refuse tout autre site.
 - **Mémoire.** Pose une question en français sur l'ensemble de tes fiches : la réponse indique la leçon utilisée. Tu peux aussi décrire ton niveau, ton objectif et la façon dont l'IA doit te répondre.
@@ -26,6 +28,7 @@ En japonais, *kansei* se dit aussi bien pour 完成, l'achèvement, que pour 感
 - **Mes mangas.** 9 questions pour construire ton histoire, puis le suivi de chaque page. Un seul manga en cours à la fois.
 - **Assistant.** Une IA (Gemma 4 E4B) pose des questions, critique, travaille les dialogues et corrige les textes, directement sur la tablette.
 - **Claude ou ChatGPT, en option.** Dans les réglages, chacun peut remplacer l'IA locale par un service en ligne, avec sa propre clé API. L'utilisation est facturée par le service choisi, et ses conditions s'appliquent : lis-les avant. Les clés sont chiffrées sur la tablette et ne sont pas dans les sauvegardes.
+- **Espaces.** Manga est prêt. Anglais, Pixel art et Programmation sont en préparation : ils sont encore vides.
 - **Mes progrès.** Un calendrier, un journal de dessins et une comparaison avant / après. Un jour passe au vert avec 15 minutes de dessin.
 
 ## Ce qu'il te faut

@@ -31,7 +31,13 @@ data class GestureRun(
 }
 
 /** Série choisie. [images] vide : le mannequin de Kansei. */
-data class GestureSeries(val count: Int, val seconds: Int, val images: List<String> = emptyList())
+data class GestureSeries(
+    val count: Int,
+    val seconds: Int,
+    val images: List<String> = emptyList(),
+    val figure: Figure = Figure.MAN,
+    val theme: Theme? = null,
+)
 
 fun shortTime(seconds: Int) = if (seconds < 60) "$seconds s" else "${seconds / 60} min"
 
@@ -49,8 +55,10 @@ fun GestureScreen(
     var mine by rememberSaveable { mutableStateOf(false) }
     var seconds by rememberSaveable { mutableIntStateOf(60) }
     var count by rememberSaveable { mutableIntStateOf(10) }
+    var figure by rememberSaveable { mutableStateOf(Figure.MAN) }
+    var theme by rememberSaveable { mutableStateOf<Theme?>(null) }
     val useMine = mine && images.isNotEmpty()
-    val series = GestureSeries(count, seconds, if (useMine) images.map { it.id } else emptyList())
+    val series = GestureSeries(count, seconds, if (useMine) images.map { it.id } else emptyList(), figure, theme)
     val wide = LocalConfiguration.current.screenWidthDp >= 840
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -60,14 +68,26 @@ fun GestureScreen(
                 Modifier.weight(1.6f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Le dessin de gestes apprend à saisir le mouvement d'un corps avant ses détails.")
                 Choice("Modèle") {
-                    FilterChip(!useMine, onClick = { mine = false }, label = { Text("Mannequin") })
+                    Figure.entries.forEach {
+                        FilterChip(
+                            !useMine && figure == it,
+                            onClick = {
+                                mine = false
+                                figure = it
+                            },
+                            label = { Text(it.label) },
+                        )
+                    }
                     FilterChip(
                         useMine, onClick = { mine = true }, enabled = images.isNotEmpty(),
-                        label = { Text("Mes images de corps (${images.size})") },
+                        label = { Text("Mes images (${images.size})") },
                     )
                     TextButton(onClick = onImages) { Text("Gérer mes images") }
+                }
+                if (!useMine) Choice("Poses") {
+                    FilterChip(theme == null, onClick = { theme = null }, label = { Text("Toutes") })
+                    Theme.entries.forEach { FilterChip(theme == it, onClick = { theme = it }, label = { Text(it.label) }) }
                 }
                 Choice("Temps par pose") {
                     listOf(30, 60, 120, 300).forEach {
@@ -89,8 +109,16 @@ fun GestureScreen(
                 drawing.hint?.let { Text(it) }
             }
             if (wide) {
-                val shot = remember { Shot.series(System.nanoTime(), 1)[0] }
-                MannequinView(shot, Modifier.weight(1f).fillMaxHeight())
+                val seed = remember { System.nanoTime() }
+                var turn by remember { mutableIntStateOf(0) }
+                val shot = remember(figure, theme, turn) { Shot.series(seed + turn, 1, figure, theme)[0] }
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MannequinView(shot, Modifier.weight(1f).fillMaxWidth(), turn = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Fais glisser pour tourner.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { turn++ }) { Text("Autre pose") }
+                    }
+                }
             }
         }
         Row(

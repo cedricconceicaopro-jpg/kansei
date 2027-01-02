@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -90,6 +91,15 @@ fun SpaceTheme(content: @Composable () -> Unit) {
     MaterialTheme(colors, shapes, typography) {
         Surface(Modifier.fillMaxSize(), content = content)
     }
+}
+
+/** Écran peu haut, comme une tablette de 8 pouces en paysage : tout est un peu plus serré. */
+@Composable
+fun isShort(): Boolean {
+    // Selon la version d'Android, la hauteur annoncée compte ou non les barres : on les retire toujours.
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    val free = LocalConfiguration.current.screenHeightDp.dp - bars.calculateTopPadding() - bars.calculateBottomPadding()
+    return free < 640.dp
 }
 
 /** Apparition douce d'un écran à chaque changement de [key]. */

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -53,7 +54,12 @@ class GestureActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val count = intent.getIntExtra(COUNT, 10)
         val images = intent.getStringArrayExtra(IMAGES).orEmpty()
-        val poses: List<Any> = if (images.isEmpty()) Shot.series(intent.getLongExtra(SEED, 0), count)
+        val poses: List<Any> = if (images.isEmpty()) {
+            Shot.series(
+                intent.getLongExtra(SEED, 0), count,
+                Figure.valueOf(intent.getStringExtra(FIGURE) ?: Figure.MAN.name), intent.getStringExtra(THEME)?.let(Theme::valueOf),
+            )
+        }
         else generateSequence { images.toList().shuffled() }.flatten().take(count).toList()
         run = GestureRun(count, intent.getIntExtra(SECONDS, 60))
         ContextCompat.registerReceiver(
@@ -71,6 +77,13 @@ class GestureActivity : ComponentActivity() {
                         run = run.tick(now - last)
                         last = now
                     }
+                }
+            }
+            // La pose suivante est modelée d'avance : elle apparaît sans attente.
+            LaunchedEffect(run.index) {
+                (poses.getOrNull(run.index + 1) as? Shot)?.takeIf { it.figure != Figure.VOLUMES }?.let {
+                    delay(1_000)
+                    Meshes.get(it.pose, it.figure)
                 }
             }
             LaunchedEffect(run.paused) { if (small) setPictureInPictureParams(params()) }
@@ -134,6 +147,8 @@ class GestureActivity : ComponentActivity() {
         private const val COUNT = "count"
         private const val SECONDS = "seconds"
         private const val SEED = "seed"
+        private const val FIGURE = "figure"
+        private const val THEME = "theme"
         private const val FLOATING = "floating"
         private const val NEXT = "com.monespace.app.POSE_NEXT"
         private const val PAUSE = "com.monespace.app.POSE_PAUSE"
@@ -146,6 +161,8 @@ class GestureActivity : ComponentActivity() {
                 .putExtra(COUNT, series.count)
                 .putExtra(SECONDS, series.seconds)
                 .putExtra(SEED, System.nanoTime())
+                .putExtra(FIGURE, series.figure.name)
+                .putExtra(THEME, series.theme?.name)
                 .putExtra(FLOATING, floating)
 
         fun open(context: Context, series: GestureSeries, floating: Boolean) {
@@ -160,10 +177,10 @@ class GestureActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PoseView(pose: Any, modifier: Modifier) {
+private fun PoseView(pose: Any, modifier: Modifier, turn: Boolean = false, line: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     if (pose is Shot) {
-        MannequinView(pose, modifier)
+        MannequinView(pose, modifier, turn, line)
     } else {
         val files = remember { DrawingFiles(context, DrawingFiles.REFERENCES) }
         LocalImage(pose as String, files, 1200, "Image de référence", modifier, ContentScale.Fit)
@@ -207,23 +224,29 @@ private fun FullSeries(
     onShrink: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
+    var line by rememberSaveable { mutableStateOf(false) }
+    val hasLine = (poses.firstOrNull() as? Shot)?.let { it.figure != Figure.VOLUMES } == true
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (run.done) {
             Heading("Série terminée", "Poses rapides", onClose)
-            Text("Compare avec tes dessins : le mouvement se lit-il du premier coup d'œil ?")
+            Text(
+                "Compare avec tes dessins : le mouvement se lit-il du premier coup d'œil ?" +
+                    if (hasLine) " En jaune, la ligne d'action : la première courbe à chercher." else "",
+            )
             LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) { items(poses) { PoseView(it, Modifier.fillMaxWidth().aspectRatio(0.75f)) } }
+            ) { items(poses) { PoseView(it, Modifier.fillMaxWidth().aspectRatio(0.75f), line = true) } }
             return@Column
         }
         BackButton("Poses rapides", onClose)
-        PoseView(poses[run.index], Modifier.weight(1f).fillMaxWidth())
+        PoseView(poses[run.index], Modifier.weight(1f).fillMaxWidth(), turn = true, line = line)
         TimeBar(run)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(left(run), style = MaterialTheme.typography.headlineMedium)
             Text("Pose ${run.index + 1} sur ${run.count}", Modifier.weight(1f))
+            if (hasLine) FilterChip(line, onClick = { line = !line }, label = { Text("Ligne d'action") })
             onShrink?.let { TextButton(onClick = it) { Text("Réduire") } }
             OutlinedButton(onClick = onPause) { Text(if (run.paused) "Reprendre" else "Pause") }
             Button(onClick = onNext) { Text("Suivante") }

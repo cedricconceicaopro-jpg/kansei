@@ -200,6 +200,57 @@ class BlockingTest {
         store.drawingSince = 0
     }
 
+    /** Lenovo Legion Tab 3 en paysage : l'écran entier, dont une partie est prise par les barres d'Android. */
+    @Config(sdk = [35], qualifiers = "w1016dp-h635dp-land-xhdpi")
+    @Test fun `sur la tablette, les applis se voient en entier`() {
+        setUpTablet()
+        val others = listOf("anki", "copilot", "gmail", "pinterest", "udemy").map { "com.outil.$it" }
+        others.forEach { install(it, Intent.CATEGORY_LAUNCHER) }
+        Store(app).allowed = setOf(clip) + others
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                val bars = android.view.WindowInsets.Builder()
+                    .setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 48, 0, 0))
+                    .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, 180))
+                    .build()
+                it.window.decorView.dispatchApplyWindowInsets(bars)
+            }
+            rule.waitForIdle()
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(clip, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            val app = rule.onNodeWithText(clip, substring = true)
+            scenario.onActivity { it.shot("tablette_accueil") }
+            app.assertIsDisplayed()
+            val whole = app.fetchSemanticsNode()
+            // Rien n'est coupé : la partie visible fait toute la hauteur.
+            assertEquals(whole.size.height.toFloat(), whole.boundsInRoot.height, 1f)
+            assertTrue(whole.boundsInRoot.bottom <= rule.onNodeWithText("Programmer le blocage").fetchSemanticsNode().boundsInRoot.top)
+            rule.onNodeWithText("Choisir").performClick()
+            rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Modèle").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
+            scenario.onActivity { it.shot("tablette_poses") }
+            rule.onNodeWithContentDescription("Modèle").performTouchInput { swipeRight() }
+            rule.onNodeWithText("Volumes").performClick().assertIsSelected()
+            rule.onNodeWithText("Au sol").performClick().assertIsSelected()
+        }
+    }
+
+    @Test fun `on change d'espace et le choix est garde`() {
+        setUpTablet()
+        val store = Store(app)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            rule.onNodeWithText("Manga").assertIsSelected()
+            rule.onNodeWithText("Poses rapides").assertExists()
+            rule.onNode(hasText("Anglais") and isSelectable()).performClick().assertIsSelected()
+            rule.onNodeWithText("en préparation", substring = true).assertExists()
+            rule.onNodeWithText("Poses rapides").assertDoesNotExist()
+            rule.onNodeWithText("Mes cours").assertExists()
+            rule.waitForIdle()
+            it.onActivity { a -> a.shot("espace_vide") }
+        }
+        assertEquals(Area.ENGLISH, store.area)
+        store.area = Area.MANGA
+    }
+
     @Test fun `les cases de l'echauffement ne se cochent que si on les touche`() {
         setUpTablet()
         val store = Store(app)
@@ -353,6 +404,8 @@ class BlockingTest {
         val intent = GestureActivity.intent(app, GestureSeries(2, 60), floating = false)
         ActivityScenario.launch<GestureActivity>(intent).use { scenario ->
             rule.onNodeWithText("Pose 1 sur 2").assertExists()
+            rule.onNodeWithText("Ligne d'action").performClick().assertIsSelected()
+            rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Modèle").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("Pause").performClick()
             rule.onNodeWithText("Reprendre").assertExists()
             rule.waitForIdle()
@@ -361,6 +414,9 @@ class BlockingTest {
             rule.onNodeWithText("Pose 2 sur 2").assertExists()
             rule.onNodeWithText("Suivante").performClick()
             rule.onNodeWithText("Série terminée").assertExists()
+            rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Modèle").fetchSemanticsNodes().size == 2 }
+            rule.waitForIdle()
+            scenario.onActivity { it.shot("serie_finie") }
         }
     }
 }

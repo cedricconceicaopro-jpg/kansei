@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Bouton de retour, toujours en haut à gauche : pas besoin de la barre d'Android. */
 @Composable
@@ -51,7 +52,7 @@ fun HomeCard(
     buttons: @Composable RowScope.() -> Unit,
 ) {
     Card(modifier, colors = colors) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (isShort()) 10.dp else 16.dp)) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
@@ -59,12 +60,12 @@ fun HomeCard(
             )
             Text(
                 title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.let { if (isShort()) it.copy(fontSize = 18.sp, lineHeight = 24.sp) else it },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (isShort()) 4.dp else 8.dp))
             Row(
                 Modifier.align(Alignment.End),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

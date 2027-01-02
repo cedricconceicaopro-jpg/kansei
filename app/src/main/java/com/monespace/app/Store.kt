@@ -19,6 +19,11 @@ class Store(context: Context) {
         get() = prefs.getString("schedule", null)?.let(Schedule::fromJson) ?: Schedule()
         set(value) = prefs.edit { putString("schedule", value.toJson()) }
 
+    /** Espace affiché sur l'accueil. */
+    var area: Area
+        get() = Area.entries.firstOrNull { it.name == prefs.getString("area", null) } ?: Area.MANGA
+        set(value) = prefs.edit { putString("area", value.name) }
+
     /** Début du blocage déjà annoncé par une notification. */
     var reminded: String?
         get() = prefs.getString("reminded", null)

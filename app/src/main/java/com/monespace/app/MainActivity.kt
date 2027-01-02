@@ -85,6 +85,7 @@ private fun Space() {
     var next by remember { mutableStateOf(schedule.next(LocalDateTime.now())) }
     val blocking = session != null
     var allowed by remember { mutableStateOf(store.allowed) }
+    var area by remember { mutableStateOf(store.area) }
     var drawingApp by remember { mutableStateOf(store.drawingApp) }
     var isHome by remember { mutableStateOf(Apps.isDefaultHome(context)) }
     var serviceOn by remember { mutableStateOf(Apps.isServiceEnabled(context)) }
@@ -222,8 +223,8 @@ private fun Space() {
     }
 
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp).appear(screen),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 32.dp, vertical = if (isShort()) 16.dp else 32.dp).appear(screen),
+        verticalArrangement = Arrangement.spacedBy(if (isShort()) 14.dp else 24.dp),
     ) {
         if (screen == Screen.APPS) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -468,7 +469,7 @@ private fun Space() {
             Spacer(Modifier.width(16.dp))
             val today = LocalDate.now()
             Row(
-                Modifier.clip(MaterialTheme.shapes.medium).clickable { screen = Screen.PROGRESS }.padding(8.dp),
+                Modifier.clip(MaterialTheme.shapes.medium).clickable { screen = Screen.PROGRESS }.padding(if (isShort()) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -476,7 +477,7 @@ private fun Space() {
                     Text("Mes progrès", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Text(dayStatus(journal, today))
                 }
-                DayCircle(journal.seconds(today), today in journal.complete, Modifier.size(80.dp))
+                DayCircle(journal.seconds(today), today in journal.complete, Modifier.size(if (isShort()) 60.dp else 80.dp))
             }
         }
         if (!isHome || !serviceOn) {
@@ -523,8 +524,14 @@ private fun Space() {
                     modifier = m,
                 )
             }
+            AreaTabs(area) {
+                area = it
+                store.area = it
+            }
             // Côte à côte en paysage, pour laisser de la place aux applis.
-            if (wide) {
+            if (!area.ready) {
+                EmptyArea(area)
+            } else if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     warmupCard(Modifier.weight(1f))
                     gesture(Modifier.weight(1f))
@@ -581,16 +588,20 @@ private fun Clock() {
             delay(1_000)
         }
     }
-    Column {
-        Text(
-            now.format(DateTimeFormatter.ofPattern("HH:mm")),
-            style = MaterialTheme.typography.displayLarge,
-        )
-        Text(
-            now.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
+    val time = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val date = now.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
+    val color = MaterialTheme.colorScheme.primary
+    if (isShort()) {
+        // Sur une ligne : la hauteur est gardée pour les applis.
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(time, Modifier.alignByBaseline(), style = MaterialTheme.typography.displaySmall)
+            Text(date, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium, color = color)
+        }
+    } else {
+        Column {
+            Text(time, style = MaterialTheme.typography.displayLarge)
+            Text(date, style = MaterialTheme.typography.titleLarge, color = color)
+        }
     }
 }
 
@@ -631,27 +642,31 @@ private fun AppGrid(
     checked: Set<String>? = null,
     onClick: (AppInfo) -> Unit,
 ) {
-    LazyVerticalGrid(
-        GridCells.Adaptive(120.dp),
-        modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(apps, key = { it.pkg }) { app ->
-            Column(
-                Modifier.clip(MaterialTheme.shapes.medium).clickable { onClick(app) }.padding(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(app.icon, contentDescription = null, Modifier.size(64.dp))
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    app.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                if (checked != null) {
-                    Checkbox(app.pkg in checked, onCheckedChange = { onClick(app) })
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Une rangée tient toujours en entier : si la place manque, les icônes rétrécissent.
+        val icon = if (checked == null) (maxHeight - 52.dp).coerceIn(32.dp, 64.dp) else 64.dp
+        LazyVerticalGrid(
+            GridCells.Adaptive(120.dp),
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(apps, key = { it.pkg }) { app ->
+                Column(
+                    Modifier.clip(MaterialTheme.shapes.medium).clickable { onClick(app) }.padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(app.icon, contentDescription = null, Modifier.size(icon))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        app.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (checked != null) {
+                        Checkbox(app.pkg in checked, onCheckedChange = { onClick(app) })
+                    }
                 }
             }
         }
