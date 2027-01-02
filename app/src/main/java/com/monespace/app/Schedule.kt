@@ -47,6 +47,29 @@ data class Schedule(val slots: List<Slot> = emptyList()) {
     fun next(now: LocalDateTime): Session? = around(now, 0L..7L).filter { it.start > now }.minByOrNull { it.start }
         ?: slots.filter { it.date != null }.mapNotNull { it.on(it.date!!) }.filter { it.start > now }.minByOrNull { it.start }
 
+    /**
+     * Vrai si la tablette peut rester bloquée sans une heure libre d'affilée en 24 heures.
+     * Des séances séparées par moins d'une heure comptent comme un seul long blocage.
+     */
+    fun endless(today: LocalDate): Boolean {
+        // Deux semaines montrent toutes les répétitions. Autour de chaque date unique, trois jours suffisent.
+        val days = (-1L..14L).map(today::plusDays) +
+            slots.mapNotNull { it.date }.flatMap { date -> (-3L..3L).map(date::plusDays) }
+        var block: Session? = null
+        days.distinct().flatMap { day -> slots.mapNotNull { it.on(day) } }.sortedBy { it.start }.forEach {
+            val last = block
+            val joined = if (last != null && it.start < last.end.plusMinutes(FREE_MINUTES)) Session(last.start, maxOf(last.end, it.end)) else it
+            if (Duration.between(joined.start, joined.end).toMinutes() > 24 * 60 - FREE_MINUTES) return true
+            block = joined
+        }
+        return false
+    }
+
+    /** Le même programme, où les séances qui ne laissent pas assez de temps libre sont éteintes. */
+    fun withFreeTime(today: LocalDate) = slots.fold(Schedule()) { kept, slot ->
+        Schedule(kept.slots + slot).takeUnless { it.endless(today) } ?: Schedule(kept.slots + slot.copy(enabled = false))
+    }
+
     fun save(slot: Slot) = Schedule((slots.filter { it.id != slot.id } + slot).sortedBy { it.start })
     fun delete(id: String) = Schedule(slots.filter { it.id != id })
 
@@ -64,6 +87,9 @@ data class Schedule(val slots: List<Slot> = emptyList()) {
     ).toString()
 
     companion object {
+        /** Temps libre d'affilée laissé chaque jour, quoi qu'il arrive. */
+        const val FREE_MINUTES = 60L
+
         fun fromJson(text: String): Schedule {
             val array = JSONArray(text)
             return Schedule(

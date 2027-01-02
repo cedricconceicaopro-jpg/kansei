@@ -37,14 +37,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 
 private val monthName = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.FRENCH)
 private val shortDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)
@@ -60,7 +57,6 @@ fun ProgressSection(
     val context = LocalContext.current
     val files = remember { DrawingFiles(context) }
     val scope = rememberCoroutineScope()
-    val latest by rememberUpdatedState(journal)
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var comparing by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -69,17 +65,10 @@ fun ProgressSection(
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val id = UUID.randomUUID().toString()
-            // Une image illisible ou trop lourde ne doit pas faire planter l'écran d'accueil.
-            val result = withContext(Dispatchers.IO) { runCatching { files.import(uri, id) } }
-            if (result.isSuccess) {
-                val day = LocalDate.now()
-                error = null
-                onChange(latest.add(Drawing(id, day, "Dessin du ${day.format(shortDate)}")))
-                openId = id
-            } else {
-                error = "Cette image n'a pas pu être ouverte. Essaie de l'exporter en PNG ou en JPEG."
-            }
+            val day = LocalDate.now()
+            val id = Imports.drawing(context, uri) { Drawing(it, day, "Dessin du ${day.format(shortDate)}") }.await()
+            error = if (id == null) "Cette image n'a pas pu être ouverte. Essaie de l'exporter en PNG ou en JPEG." else null
+            if (id != null) openId = id
         }
     }
 

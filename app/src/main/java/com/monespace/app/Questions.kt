@@ -123,6 +123,13 @@ fun ColumnScope.AskScreen(
         val count = list.layoutInfo.totalItemsCount
         if (count > 0) list.scrollToItem(count - 1, Int.MAX_VALUE / 2)
     }
+    var clearing by remember { mutableStateOf(false) }
+    if (clearing) {
+        ConfirmDialog(
+            "Effacer les questions ?", "Toutes tes questions et leurs réponses seront effacées. Tes fiches restent.",
+            "Tout effacer", onConfirm = onClear, onDismiss = { clearing = false },
+        )
+    }
     fun send() {
         onAsk(text.trim())
         text = ""
@@ -162,7 +169,7 @@ fun ColumnScope.AskScreen(
         if (busy) {
             OutlinedButton(onClick = onStop) { Text("Arrêter") }
         } else {
-            if (state.answers.isNotEmpty()) TextButton(onClick = onClear) { Text("Effacer") }
+            if (state.answers.isNotEmpty()) TextButton(onClick = { clearing = true }) { Text("Effacer") }
             Button(onClick = ::send, enabled = ready && text.isNotBlank()) { Text("Demander") }
         }
     }
@@ -181,6 +188,13 @@ private fun SourceChips(sheets: List<Sheet>, onOpen: (Sheet) -> Unit) {
 fun ColumnScope.MemoryScreen(memory: Memory, onChange: (Memory) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     Heading("Ma mémoire", "Mes cours", onBack)
+    var clearing by remember { mutableStateOf(false) }
+    if (clearing) {
+        ConfirmDialog(
+            "Effacer ta mémoire ?", "Ton niveau, ton objectif et tes préférences seront effacés.",
+            "Effacer", onConfirm = { onChange(Memory(rework = memory.rework)) }, onDismiss = { clearing = false },
+        )
+    }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Voici tout ce que l'IA sait de toi, en plus de tes fiches et de ton manga." + (rememberOnline()?.let { " Avec ${it.label}, elle est envoyée à ${it.company} à chaque demande." } ?: " Rien ne sort de la tablette."))
         Field("Mon niveau", "Débutant complet", memory.level) { onChange(memory.copy(level = it)) }
@@ -193,7 +207,7 @@ fun ColumnScope.MemoryScreen(memory: Memory, onChange: (Memory) -> Unit, onBack:
         }
     }
     TextButton(
-        onClick = { onChange(Memory(rework = memory.rework)) }, Modifier.align(Alignment.End),
+        onClick = { clearing = true }, Modifier.align(Alignment.End),
         enabled = memory != Memory(rework = memory.rework),
     ) { Text("Tout effacer") }
 }

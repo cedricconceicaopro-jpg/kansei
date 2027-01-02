@@ -120,6 +120,10 @@ class MemoryTest {
             rule.onNodeWithText("Ma mémoire").performClick()
             rule.onNodeWithText("Devenir mangaka").assertExists()
             rule.onNodeWithText("Tout effacer").performClick()
+            rule.onNodeWithText("Annuler").performClick()
+            rule.onNodeWithText("Devenir mangaka").assertExists()
+            rule.onNodeWithText("Tout effacer").performClick()
+            rule.onNodeWithText("Effacer").performClick()
         }
         assertEquals(Memory(rework = listOf("Doigts trop raides")), memory.load())
     }

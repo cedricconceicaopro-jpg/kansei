@@ -73,8 +73,10 @@ fun ScheduleSection(
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<Slot?>(null) }
+    // Séance que l'interrupteur ne peut pas allumer sans rien dire.
+    var asking by remember { mutableStateOf<Slot?>(null) }
     val locked = active != null
-    LaunchedEffect(locked) { if (locked) editing = null }
+    LaunchedEffect(locked) { if (locked) { editing = null; asking = null } }
     val context = LocalContext.current
     var notified by remember { mutableStateOf(Reminder.enabled(context)) }
     LifecycleResumeEffect(Unit) {
@@ -95,7 +97,7 @@ fun ScheduleSection(
     Column(modifier.fillMaxWidth().appear(editing?.id), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         editing?.let { slot ->
             SlotEditor(
-                slot,
+                slot, schedule,
                 known = schedule.slots.any { it.id == slot.id },
                 onSave = {
                     onChange(schedule.save(it))
@@ -139,7 +141,13 @@ fun ScheduleSection(
                     }
                     TextButton(onClick = { editing = slot }, enabled = !locked) { Text("Modifier") }
                     Switch(
-                        slot.enabled, onCheckedChange = { onChange(schedule.save(slot.copy(enabled = it))) },
+                        slot.enabled,
+                        onCheckedChange = {
+                            val new = slot.copy(enabled = it)
+                            val now = LocalDateTime.now()
+                            if (it && (schedule.save(new).endless(now.toLocalDate()) || Schedule(listOf(new)).active(now) != null)) asking = new
+                            else onChange(schedule.save(new))
+                        },
                         Modifier.semantics { contentDescription = "Séance de ${slot.start.format(hour)} active" },
                         enabled = !locked,
                     )
@@ -155,12 +163,37 @@ fun ScheduleSection(
             enabled = !locked,
         ) { Text("Ajouter une séance") }
     }
+    asking?.let { slot ->
+        val now = LocalDateTime.now()
+        val running = Schedule(listOf(slot)).active(now)
+        if (schedule.save(slot).endless(now.toLocalDate())) {
+            AlertDialog(
+                onDismissRequest = { asking = null },
+                title = { Text("Pas assez de temps libre") },
+                text = { Text(NO_FREE_TIME) },
+                confirmButton = { Button(onClick = { asking = null }) { Text("D'accord") } },
+            )
+        } else {
+            ConfirmDialog(
+                "Bloquer maintenant ?",
+                "L'heure de cette séance est en cours. La tablette sera bloquée tout de suite" +
+                    (running?.let { ", jusqu'à ${it.end.format(hour)}." } ?: "."),
+                "Bloquer",
+                onConfirm = { onChange(schedule.save(slot)) },
+                onDismiss = { asking = null },
+            )
+        }
+    }
 }
+
+private const val NO_FREE_TIME =
+    "Avec tes autres séances, la tablette n'aurait plus 1 heure libre d'affilée par jour. Raccourcis cette séance ou éteins-en une autre."
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.SlotEditor(
     slot: Slot,
+    schedule: Schedule,
     known: Boolean,
     onSave: (Slot) -> Unit,
     onDelete: () -> Unit,
@@ -177,8 +210,9 @@ private fun ColumnScope.SlotEditor(
     var picked by remember { mutableStateOf(slot.date) }
     val date = picked ?: today.plusDays(if (start >= now.toLocalTime().truncatedTo(ChronoUnit.MINUTES)) 0 else 1)
     var month by remember { mutableStateOf(YearMonth.from(date)) }
-    val result = Slot(slot.id, start, end, days, if (days.isEmpty()) date else null)
+    val result = slot.copy(start = start, end = end, days = days, date = if (days.isEmpty()) date else null)
     val over = result.valid && Schedule(listOf(result)).clean(now).slots.isEmpty()
+    val crowded = remember(result, schedule, today) { result.valid && schedule.save(result).endless(today) }
 
     val choices = @Composable { m: Modifier ->
         Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -207,6 +241,8 @@ private fun ColumnScope.SlotEditor(
                 )
             } else if (over) {
                 Text("Cette heure est déjà passée. Choisis un autre jour ou une autre heure.", color = MaterialTheme.colorScheme.error)
+            } else if (crowded) {
+                Text(NO_FREE_TIME, color = MaterialTheme.colorScheme.error)
             } else {
                 val tomorrow = if (end <= start) ", et finit le lendemain" else ""
                 Text("La séance dure ${duration(result.minutes * 60L)}$tomorrow.")
@@ -244,7 +280,7 @@ private fun ColumnScope.SlotEditor(
     }
     Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (known) TextButton(onClick = onDelete) { Text("Supprimer") }
-        Button(onClick = { onSave(result) }, enabled = result.valid && !over) { Text("Enregistrer") }
+        Button(onClick = { onSave(result) }, enabled = result.valid && !over && !crowded) { Text("Enregistrer") }
     }
     picking?.let { first ->
         HourDialog(if (first) "Début" else "Fin", if (first) start else end, onDismiss = { picking = null }) {

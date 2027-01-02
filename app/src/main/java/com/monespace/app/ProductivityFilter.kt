@@ -101,6 +101,8 @@ object ProductivityFilter {
     )
     private val drawingWords = setOf("paint", "painter", "painting", "drawing", "draw", "dessin", "dessiner", "sketch")
 
+    fun isDistracting(pkg: String) = pkg in distracting
+
     fun isDrawing(pkg: String, label: String): Boolean {
         val names = listOf(normalize(pkg), normalize(label))
         return names.any { name -> name.replace(Regex("[^a-z0-9]"), "").let { compact -> drawingBrands.any { it in compact } } } ||

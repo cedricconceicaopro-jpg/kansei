@@ -33,21 +33,46 @@ import kotlinx.coroutines.delay
  * manque de mémoire, le blocage et l'accueil continuent de fonctionner.
  */
 class AssistantActivity : ComponentActivity() {
-    private lateinit var chat: Chat
+    private lateinit var model: ModelFile
+    private var chat by mutableStateOf<Chat?>(null)
+    private var title by mutableStateOf("")
+    private var draft by mutableStateOf("")
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
-        val model = ModelFile(this)
+    private fun newChat(intent: Intent): Chat {
         val prefs = getSharedPreferences("assistant", MODE_PRIVATE)
         val key = "chat_${intent.getStringExtra(ID)}"
-        chat = Chat(
+        return Chat(
             brainFactory?.invoke() ?: ChosenBrain(this, GemmaBrain(model.file, cacheDir)),
             // Doit survivre à l'écran, le temps de fermer proprement le modèle.
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             Mentor.instructions(intent.getStringExtra(STORY).orEmpty()) + MemoryFiles(filesDir).load().prompt(),
             prefs.getString(key, null)?.let(Mentor::fromJson).orEmpty(),
         ) { lines -> prefs.edit { putString(key, Mentor.toJson(lines)) } }
+    }
+
+    private fun show(intent: Intent) {
+        title = intent.getStringExtra(TITLE).orEmpty()
+        draft = intent.getStringExtra(DRAFT).orEmpty()
+    }
+
+    /** L'assistant était resté ouvert. Sans changement, le texte en train d'être écrit est gardé. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val old = this.intent
+        setIntent(intent)
+        show(intent)
+        if (listOf(ID, STORY).any { old.getStringExtra(it) != intent.getStringExtra(it) }) {
+            chat?.release()
+            chat = newChat(intent)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        model = ModelFile(this)
+        show(intent)
+        chat = newChat(intent)
 
         setContent {
             SpaceTheme {
@@ -56,9 +81,10 @@ class AssistantActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     var state by rememberModelState(model)
-                    val title = intent.getStringExtra(TITLE).orEmpty()
-                    if (state == ModelState.Ready) {
-                        ChatScreen(title, chat, intent.getStringExtra(DRAFT).orEmpty(), ::finish)
+                    val current = chat
+                    if (state == ModelState.Ready && current != null) {
+                        // Un autre manga ou un autre texte à corriger remplace ce qui était écrit.
+                        key("${intent.getStringExtra(ID)} $draft") { ChatScreen(title, current, draft, ::finish) }
                     } else {
                         Title("Assistant", ::finish)
                         DownloadBody(
@@ -77,7 +103,7 @@ class AssistantActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        chat.release()
+        chat?.release()
     }
 
     companion object {
@@ -90,7 +116,7 @@ class AssistantActivity : ComponentActivity() {
         internal var brainFactory: (() -> Brain)? = null
 
         fun intent(context: Context, manga: Manga, draft: String): Intent =
-            Intent(context, AssistantActivity::class.java)
+            Intent(context, AssistantActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(ID, manga.id)
                 .putExtra(TITLE, manga.title)
                 .putExtra(STORY, Mentor.story(manga))
@@ -161,9 +187,16 @@ private fun ColumnScope.ChatScreen(title: String, chat: Chat, draft: String, onB
         if (count > 0) list.scrollToItem(count - 1, Int.MAX_VALUE / 2)
     }
 
+    var clearing by remember { mutableStateOf(false) }
+    if (clearing) {
+        ConfirmDialog(
+            "Effacer la conversation ?", "Tes messages et les réponses de l'assistant pour ce manga seront effacés.",
+            "Tout effacer", onConfirm = chat::clear, onDismiss = { clearing = false },
+        )
+    }
     Title("Assistant : $title", onBack) {
         if (state.lines.isNotEmpty()) {
-            TextButton(onClick = chat::clear, enabled = !busy) { Text("Effacer") }
+            TextButton(onClick = { clearing = true }, enabled = !busy) { Text("Effacer") }
         }
     }
     OnlineNotice()

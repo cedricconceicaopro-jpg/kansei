@@ -41,6 +41,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Store(this).repairSchedule()
         if (savedInstanceState == null && leaveHome(intent)) {
             finish()
             return
@@ -125,8 +126,18 @@ private fun Space() {
 
     // Au retour des réglages Android, l'état des autorisations a pu changer.
     LifecycleResumeEffect(Unit) {
-        // Des étapes ont pu être cochées au-dessus de l'appli de dessin.
+        // Kansei peut être ouvert deux fois (écran d'accueil et icône), et des étapes ont pu être cochées
+        // au-dessus de l'appli de dessin : tout est relu, sinon de vieilles données effaceraient les nouvelles.
+        schedule = store.schedule
+        allowed = store.allowed
+        area = store.area
+        drawingApp = store.drawingApp
         warmup = store.warmup
+        redo = store.redo
+        progress = store.progress
+        library = store.library
+        journal = store.journal
+        references = store.references
         if (store.drawingSince > 0) {
             val now = store.drawingEnd(System.currentTimeMillis())
             when (store.drawingFor) {
@@ -165,6 +176,13 @@ private fun Space() {
         serviceOn = Apps.isServiceEnabled(context)
         refresh++
         onPauseOrDispose { }
+    }
+    // Des images ajoutées peuvent arriver après avoir quitté leur écran.
+    LaunchedEffect(Unit) {
+        Imports.saved.collect {
+            journal = store.journal
+            references = store.references
+        }
     }
     LaunchedEffect(refresh) {
         apps = withContext(Dispatchers.IO) { Apps.selectable(context) }

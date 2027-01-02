@@ -24,7 +24,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,8 +94,13 @@ class CoursesActivity : ComponentActivity() {
                     val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     if (working) window.addFlags(flag) else window.clearFlags(flag)
                 }
+                // Avec le clavier à l'écran, il reste peu de hauteur : la fiche ne garde que l'essentiel.
+                var height by remember { mutableIntStateOf(Int.MAX_VALUE) }
+                val density = LocalDensity.current
+                val tight = WindowInsets.ime.getBottom(density) > 0 && height < with(density) { 360.dp.roundToPx() }
                 Column(
-                    Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp).appear(openId ?: page),
+                    Modifier.fillMaxSize().safeDrawingPadding().onSizeChanged { height = it.height }
+                        .padding(if (tight && open != null) 12.dp else 32.dp).appear(openId ?: page),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (open == null && page == Page.MEMORY) {
@@ -120,7 +128,7 @@ class CoursesActivity : ComponentActivity() {
                         )
                     } else {
                         SheetScreen(
-                            open, state, model,
+                            open, state, model, tight,
                             onChange = { new -> change(open.id) { new } },
                             free = !working,
                             onStart = { study.start(open, it) }, onStop = study::stop,
@@ -222,6 +230,7 @@ private fun ColumnScope.SheetScreen(
     sheet: Sheet,
     state: StudyState,
     model: ModelFile,
+    tight: Boolean,
     onChange: (Sheet) -> Unit,
     free: Boolean,
     onStart: (Work) -> Unit,
@@ -235,7 +244,8 @@ private fun ColumnScope.SheetScreen(
     var deleting by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
     Heading(sheet.name(), "Mes cours", onBack)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val writing = tight && tab == null
+    if (!writing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(tab == null, onClick = { tab = null }, label = { Text("Texte") })
         Work.entries.forEach { FilterChip(tab == it, onClick = { tab = it }, label = { Text(it.label) }) }
         Spacer(Modifier.weight(1f))
@@ -243,7 +253,7 @@ private fun ColumnScope.SheetScreen(
     }
     val current = tab
     if (current == null) {
-        LessonText(sheet, enabled = state.sheet != sheet.id, onChange, onUdemy, onWork = {
+        LessonText(sheet, enabled = state.sheet != sheet.id, tight, onChange, onUdemy, onWork = {
             tab = it
             if (free && sheet.result(it).isEmpty() && model.state() == ModelState.Ready) onStart(it)
         })
@@ -266,6 +276,7 @@ private fun ColumnScope.SheetScreen(
 private fun ColumnScope.LessonText(
     sheet: Sheet,
     enabled: Boolean,
+    tight: Boolean,
     onChange: (Sheet) -> Unit,
     onUdemy: () -> Unit,
     onWork: (Work) -> Unit,
@@ -279,7 +290,8 @@ private fun ColumnScope.LessonText(
     }
 
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    var inText by remember { mutableStateOf(false) }
+    if (!tight || !inText) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             sheet.course, { onChange(sheet.copy(course = it)) }, Modifier.weight(1f),
             label = { Text("Cours") }, singleLine = true, keyboardOptions = sentences,
@@ -290,11 +302,13 @@ private fun ColumnScope.LessonText(
         )
     }
     OutlinedTextField(
-        sheet.text, ::write, Modifier.fillMaxWidth().weight(1f), enabled = enabled,
+        sheet.text, ::write, Modifier.fillMaxWidth().weight(1f).onFocusChanged { inText = it.isFocused },
+        enabled = enabled,
         label = { Text("Texte de la leçon ou tes notes") }, keyboardOptions = sentences,
     )
     notice?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
-    FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+    // Les boutons reviennent dès que le clavier se ferme.
+    if (!tight) FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         TextButton(onClick = onUdemy) { Text("Ouvrir Udemy") }
         OutlinedButton(
             onClick = {

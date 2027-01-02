@@ -19,10 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /** Bibliothèque d'images de référence, rangées par sujet. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -40,7 +37,6 @@ fun ReferenceSection(
     val context = LocalContext.current
     val files = remember { DrawingFiles(context, DrawingFiles.REFERENCES) }
     val scope = rememberCoroutineScope()
-    val latest by rememberUpdatedState(references)
     var kind by rememberSaveable { mutableStateOf(start) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -52,15 +48,9 @@ fun ReferenceSection(
         val target = kind
         adding = true
         scope.launch {
-            val added = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    val id = UUID.randomUUID().toString()
-                    if (runCatching { files.import(uri, id) }.isSuccess) Reference(id, target) else null
-                }
-            }
+            val unread = Imports.references(context, uris, target).await()
             adding = false
-            error = if (added.size < uris.size) "Images illisibles : ${uris.size - added.size}" else null
-            onChange(latest.add(added))
+            error = if (unread > 0) "Images illisibles : $unread" else null
         }
     }
 

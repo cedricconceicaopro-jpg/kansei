@@ -1,10 +1,12 @@
 package com.monespace.app
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ class BlockerService : AccessibilityService() {
     /** Chaque minute et à chaque réveil : une séance peut commencer alors qu'une appli est déjà ouverte. */
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            count(awake = intent.action != Intent.ACTION_SCREEN_OFF && isAwake())
             check()
             Reminder.update(context)
         }
@@ -34,9 +37,11 @@ class BlockerService : AccessibilityService() {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, clock, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        store.repairSchedule()
         check()
         Reminder.update(this)
     }
@@ -60,8 +65,25 @@ class BlockerService : AccessibilityService() {
         // Un clavier ou un panneau du système s'affiche par-dessus l'appli, sans la remplacer.
         if (pkg != packageName && (pkg in Apps.keyboards(this) || !Apps.isUserApp(this, pkg))) return
         Front.app.value = pkg
+        count(isAwake())
         panel.update(pkg)
         check()
+    }
+
+    private fun isAwake() = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** Le temps de dessin n'avance que si l'appli de dessin est devant, écran allumé. */
+    private fun count(awake: Boolean) {
+        if (store.drawingSince == 0L) return
+        val now = System.currentTimeMillis()
+        val pkg = Front.app.value
+        when {
+            !awake -> store.pauseDrawing(now)
+            pkg == null -> Unit
+            pkg != packageName && Apps.isDrawing(this, pkg) -> store.resumeDrawing(now)
+            else -> store.pauseDrawing(now)
+        }
     }
 
     private fun check() {

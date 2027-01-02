@@ -3,8 +3,10 @@ package com.monespace.app
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
@@ -109,9 +111,20 @@ object Apps {
         context.getSystemService(InputMethodManager::class.java)
             ?.enabledInputMethodList.orEmpty().mapTo(mutableSetOf()) { it.packageName }
 
+    /** L'horloge de la tablette : un réveil qui sonne pendant une séance doit pouvoir être arrêté. */
+    private fun clocks(context: Context): Set<String> =
+        context.packageManager.queryIntentActivities(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)
+            .map { it.activityInfo.applicationInfo }
+            // N'importe quelle appli peut se déclarer horloge : seules celles de la tablette et celle de Google comptent.
+            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM != 0 && !ProductivityFilter.isDistracting(it.packageName) }
+            .mapTo(mutableSetOf(GOOGLE_CLOCK)) { it.packageName }
+
+    private const val GOOGLE_CLOCK = "com.google.android.deskclock"
+
     fun exempt(context: Context): Set<String> = buildSet {
         add(context.packageName)
         addAll(keyboards(context))
+        addAll(clocks(context))
         context.getSystemService(TelecomManager::class.java)
             ?.defaultDialerPackage?.let(::add)
     }

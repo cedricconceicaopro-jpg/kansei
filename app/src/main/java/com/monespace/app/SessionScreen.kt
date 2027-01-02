@@ -41,6 +41,21 @@ fun Heading(title: String, backLabel: String, onBack: () -> Unit) {
     }
 }
 
+/** Demande avant une action qu'on ne peut pas annuler. */
+@Composable
+fun ConfirmDialog(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = {
+        Button(onClick = {
+            onDismiss()
+            onConfirm()
+        }) { Text(action) }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+)
+
 /** Carte de l'accueil : une rubrique et ses boutons. */
 @Composable
 fun HomeCard(

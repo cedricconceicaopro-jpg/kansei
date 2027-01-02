@@ -21,6 +21,10 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- L'horloge reste accessible pendant une séance, pour arrêter un réveil. -->
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
     </queries>
 
     <application
@@ -48,12 +52,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Processus séparé : un manque de mémoire de l'IA ne doit pas couper le blocage. -->
+        <!-- Processus séparé : un manque de mémoire de l'IA ne doit pas couper le blocage.
+             Tâche à part : rouvrir Kansei par son icône ne doit pas effacer un texte en cours. -->
         <activity
             android:name=".AssistantActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="false"
-            android:process=":ia" />
+            android:label="Assistant"
+            android:launchMode="singleTask"
+            android:process=":ia"
+            android:taskAffinity="com.monespace.app.assistant" />
 
         <!-- Leçon YouTube, seule et dans son propre processus. -->
         <activity

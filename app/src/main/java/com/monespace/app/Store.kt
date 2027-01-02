@@ -31,6 +31,13 @@ class Store(context: Context) {
             if (value != reminded) prefs.edit { putString("reminded", value) }
         }
 
+    /** Un programme d'une version précédente pouvait bloquer la tablette sans fin : les séances en trop sont éteintes. */
+    fun repairSchedule() {
+        val saved = schedule
+        val today = LocalDate.now()
+        if (saved.endless(today)) schedule = saved.withFreeTime(today)
+    }
+
     /** Séance de blocage en cours. Rien ne l'arrête avant l'heure de fin. */
     fun session(now: LocalDateTime): Session? = schedule.active(now)
 
@@ -134,15 +141,26 @@ class Store(context: Context) {
         set(value) = prefs.edit {
             putLong("drawing_since", value)
             remove("drawing_until")
+            remove("drawing_out")
         }
 
-    /** Le dessin s'arrête sans repasser par Kansei : le temps passé ailleurs ensuite ne compte pas. */
+    /** L'appli de dessin n'est plus devant, ou l'écran est éteint : le temps ne compte plus, jusqu'à [resumeDrawing]. */
     fun pauseDrawing(now: Long) {
         if (drawingSince > 0 && !prefs.contains("drawing_until")) prefs.edit { putLong("drawing_until", now) }
     }
 
-    /** Fin du dessin en cours : l'heure d'arrêt si elle est connue, sinon [now]. */
-    fun drawingEnd(now: Long): Long = prefs.getLong("drawing_until", now)
+    /** Retour dans l'appli de dessin : le temps passé ailleurs est mis de côté. */
+    fun resumeDrawing(now: Long) {
+        if (drawingSince == 0L || !prefs.contains("drawing_until")) return
+        val away = (now - prefs.getLong("drawing_until", now)).coerceAtLeast(0)
+        prefs.edit {
+            putLong("drawing_out", prefs.getLong("drawing_out", 0) + away)
+            remove("drawing_until")
+        }
+    }
+
+    /** Fin du dessin en cours, sans le temps passé ailleurs : [drawingSince] jusqu'ici est le temps vraiment dessiné. */
+    fun drawingEnd(now: Long): Long = prefs.getLong("drawing_until", now) - prefs.getLong("drawing_out", 0)
 
     private companion object {
         val OLD_ORDER = listOf(
